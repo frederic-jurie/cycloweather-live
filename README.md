@@ -53,42 +53,76 @@
 
 ## 🚀 Installation & Deployment / Installation & Déploiement
 
-### Prerequisites / Prérequis
-- A free [Cloudflare](https://dash.cloudflare.com/) account
-- [Node.js](https://nodejs.org/) (v18+)
+> 💡 **No Google Maps key required:** By default, CycloWeather Live uses **CyclOSM** (OpenStreetMap), which is 100% free and needs no API key.  
+> 💡 **Aucune clé Google Maps requise :** Par défaut, l'application utilise **CyclOSM** (OpenStreetMap), 100 % gratuit et sans clé API.
 
-### 1. Clone & configure / Cloner et configurer
+### Prerequisites / Prérequis
+1. A free **[Cloudflare](https://dash.cloudflare.com/sign-up)** account / Un compte **Cloudflare** gratuit.
+2. **[Node.js](https://nodejs.org/)** (LTS version) installed on your computer / installé sur votre ordinateur.
+
+### Step-by-step / Étape par étape
+
+#### 1. Download the project / Télécharger le projet
+- Either with Git / Soit avec Git :
+  ```bash
+  git clone https://github.com/frederic-jurie/cycloweather-live.git
+  cd cycloweather-live
+  ```
+- Or click **Code → Download ZIP** on GitHub, unzip it, and open a terminal inside the folder (`cycloweather-live`).  
+  *(Ou cliquez sur **Code → Download ZIP** sur GitHub, décompressez l'archive et ouvrez un terminal dans le dossier.)*
+
+#### 2. Create your configuration file / Créer le fichier de configuration
 ```bash
-git clone https://github.com/frederic-jurie/cycloweather-live.git
-cd cycloweather-live
 cp wrangler.toml.example wrangler.toml
 ```
+*(On Windows PowerShell: `copy wrangler.toml.example wrangler.toml`)*
 
-### 2. Create a Cloudflare KV namespace / Créer le namespace KV
+#### 3. Connect to Cloudflare & create storage / Connexion à Cloudflare et création du stockage
+Run the two commands below (the first one opens your browser to log in to Cloudflare):  
+*(Exécutez les deux commandes ci-dessous — la première ouvre votre navigateur pour vous connecter à Cloudflare :)*
 ```bash
 npx wrangler login
 npx wrangler kv namespace create CYCLOWEATHER_KV
 ```
-Copy the returned `id` into `wrangler.toml` (replacing `YOUR_KV_NAMESPACE_ID`).
+The second command prints a block like this / La seconde commande affiche un bloc de ce type :
+```toml
+[[kv_namespaces]]
+binding = "CYCLOWEATHER_KV"
+id = "0123456789abcdef0123456789abcdef"
+```
+Open `wrangler.toml` in a text editor and replace `YOUR_KV_NAMESPACE_ID` with the `id` shown in your terminal.  
+*(Ouvrez `wrangler.toml` dans un éditeur de texte et remplacez `YOUR_KV_NAMESPACE_ID` par l'`id` affiché dans votre terminal.)*
 
-### 3. Optional secrets / Secrets optionnels
-- **Google Maps (optional — CyclOSM works with zero keys):**
-  ```bash
-  npx wrangler secret put GOOGLE_MAPS_API_KEY
-  ```
-  *(In Google Cloud Console, restrict the key by HTTP referrer to your `*.workers.dev/*` URL and to `Maps JavaScript API` only.)*
-- **Admin write protection (recommended for public deployments):**
+#### 4. Optional security & Google Maps / Sécurité et Google Maps (optionnel)
+- **Protect admin actions (recommended) / Protéger l'accès admin (recommandé) :**  
+  Set a secret password so only you can upload GPX tracks or update your position:
   ```bash
   npx wrangler secret put ADMIN_TOKEN
   ```
+  *(Enter a secret code of your choice when prompted; you will enter this same code once in `⚙️ Settings` on your site.)*
+- **Add Google Maps (optional) / Ajouter Google Maps (optionnel) :**
+  ```bash
+  npx wrangler secret put GOOGLE_MAPS_API_KEY
+  ```
+  *(In Google Cloud Console, restrict the key by HTTP referrer to `https://<your-worker>.workers.dev/*` and to `Maps JavaScript API` only.)*
 
-### 4. Deploy / Déployer
+#### 5. Deploy / Déployer
 ```bash
 npx wrangler deploy
 ```
+At the end, Wrangler displays your live URL (e.g. `https://cycloweather.<your-subdomain>.workers.dev`).  
+*(À la fin, Wrangler affiche votre URL en ligne.)*
 
-- **Spectator URL / URL spectateurs :** `https://<your-worker>.workers.dev`
-- **Organizer URL / URL organisateur :** `https://<your-worker>.workers.dev/?admin=1`
+---
+
+## 🧭 First Use / Premiers pas
+
+1. Open **`https://<your-url>.workers.dev/?admin=1`** (organizer mode).
+2. Load a **`.gpx`** file — the departure time is automatically set to the current date/time.
+3. Adjust **average speed**, **weather interval**, and **departure time** (auto-saved).
+4. Click **🌤️ Refresh weather** and **💧🥐 Water & Shops (OSM)** to populate forecasts and resupply points.
+5. Click **🔗 Public link** to copy the spectator URL (without `?admin=1`) and share it with friends & family.
+6. On ride day, tap **📍 Share my location** (or **▶️ Start** for automatic updates).
 
 ---
 
