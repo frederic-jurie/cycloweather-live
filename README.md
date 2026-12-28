@@ -32,8 +32,8 @@
 - **Clear route visualization:**
   - Daytime vs. nighttime segments with 5 km alternating color bands and perpendicular tick markers.
   - Hourly markers + click anywhere on the route (or elevation profile) to see exact ETA and remaining distance.
-- **Water & resupply points (OSM Overpass):** drinking water, public toilets, cemeteries, bakeries, supermarkets, convenience stores, and gas stations within 2 km of the route (saved in Cloudflare KV for instant public loading, with a quick *Water only* filter).
-- **Auto-saved settings & optional admin protection:** speed, weather interval, departure time, and language are auto-saved in Cloudflare KV. Optional `ADMIN_TOKEN` secret protects write endpoints.
+- **Water & resupply points (OSM Overpass):** drinking water, public toilets, cemeteries, bakeries, supermarkets, convenience stores, and gas stations within 1, 2, or 5 km of the route (saved in Cloudflare KV for instant public loading, with a quick *Water only* filter).
+- **Auto-saved settings & optional admin protection:** speed, weather interval, departure time, language, units (`km`/`mi`), time format (`24h`/`12h`), auto-track frequency (`10–60 min`), and POI radius are auto-saved in Cloudflare KV. Optional `ADMIN_TOKEN` secret protects write endpoints.
 - **PWA-ready:** installable on iOS/Android home screens (`manifest.json`).
 
 ### 🇫🇷 Français
@@ -44,8 +44,8 @@
 - **Lecture claire du trajet :**
   - Alternance Jour / Nuit avec tranches de 5 km bicolores et traits de séparation noirs.
   - Repères toutes les heures pleines + clic n'importe où sur la trace (ou sur le profil altimétrique) pour afficher l'heure de passage prévue et la distance restante.
-- **Eau & commerces (OSM Overpass) :** points d'eau, toilettes, cimetières, boulangeries, supermarchés, épiceries et stations-service à moins de 2 km du parcours (sauvegardés dans Cloudflare KV, avec filtre rapide *Eau seule*).
-- **Sauvegarde automatique & sécurité :** vitesse, intervalle météo, heure de départ et langue enregistrés automatiquement dans KV. Secret optionnel `ADMIN_TOKEN` pour protéger les écritures.
+- **Eau & commerces (OSM Overpass) :** points d'eau, toilettes, cimetières, boulangeries, supermarchés, épiceries et stations-service dans un rayon configurable (1, 2 ou 5 km) autour du parcours (sauvegardés dans Cloudflare KV, avec filtre rapide *Eau seule*).
+- **Sauvegarde automatique & sécurité :** vitesse, intervalle météo, heure de départ, langue, unités (`km`/`mi`), format d'heure (`24h`/`12h`), fréquence du suivi auto (`10–60 min`) et rayon OSM enregistrés automatiquement dans KV. Secret optionnel `ADMIN_TOKEN` pour protéger les écritures.
 - **PWA :** installable sur écran d'accueil mobile (`manifest.json`).
 
 ---

@@ -123,11 +123,13 @@
     border-radius: 12px;
     padding: 16px;
     width: 100%;
-    max-width: 300px;
+    max-width: 320px;
+    max-height: 90vh;
+    overflow-y: auto;
     box-shadow: 0 8px 24px rgba(0,0,0,0.45);
   }
   #settings-card h3 { margin: 0 0 12px; font-size: 14px; color: #34d399; }
-  #settings-card label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  #settings-card label { display: block; font-size: 11px; color: #94a3b8; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: 0.04em; }
   #settings-card select {
     width: 100%; background: #1e293b; color: #f1f5f9; border: 1px solid #475569;
     border-radius: 6px; padding: 8px; font-size: 13px;
@@ -233,10 +235,34 @@
       <option value="nl">Nederlands</option>
       <option value="pt">Português</option>
     </select>
+    <label for="unit-select" data-i18n="labelUnits">📏 Unités</label>
+    <select id="unit-select">
+      <option value="metric" data-i18n="unitMetric">Métrique (km · km/h · m)</option>
+      <option value="imperial" data-i18n="unitImperial">Impérial (mi · mph · ft)</option>
+    </select>
+    <label for="time-format-select" data-i18n="labelTimeFormat">🕒 Format d'heure</label>
+    <select id="time-format-select">
+      <option value="24h">24h (14:30)</option>
+      <option value="12h">12h (2:30 PM)</option>
+    </select>
+    <label for="track-freq-select" data-i18n="labelTrackFreq">📡 Suivi auto (Départ)</label>
+    <select id="track-freq-select">
+      <option value="10">10 min</option>
+      <option value="15">15 min</option>
+      <option value="30">30 min</option>
+      <option value="60">60 min</option>
+    </select>
+    <label for="poi-radius-select" data-i18n="labelPoiRadius">💧 Rayon Eau &amp; Commerces</label>
+    <select id="poi-radius-select">
+      <option value="1">1 km</option>
+      <option value="2">2 km</option>
+      <option value="5">5 km</option>
+    </select>
     <div id="admin-token-wrap" style="display:none;margin-top:12px;">
       <label for="admin-token-input" data-i18n="adminTokenLabel">🔑 Code Admin (ADMIN_TOKEN)</label>
       <input type="password" id="admin-token-input" style="width:100%;background:#1e293b;color:#f1f5f9;border:1px solid #475569;border-radius:6px;padding:7px 8px;font-size:13px;" placeholder="••••••">
     </div>
+    <button id="reset-ride-btn" style="background:#dc2626;color:#fff;margin-top:14px;" data-i18n="btnResetRide">🗑️ Réinitialiser la sortie</button>
     <button id="settings-close-btn" data-i18n="btnClose">Fermer</button>
   </div>
 </div>
@@ -399,6 +425,15 @@ const I18N = {
     settingsTitle: '⚙️ Réglages',
     labelLang: '🌐 Langue',
     langAuto: 'Automatique (navigateur)',
+    labelUnits: '📏 Unités',
+    unitMetric: 'Métrique (km · km/h · m)',
+    unitImperial: 'Impérial (mi · mph · ft)',
+    labelTimeFormat: '🕒 Format d\'heure',
+    labelTrackFreq: '📡 Suivi auto (Départ)',
+    labelPoiRadius: '💧 Rayon Eau & Commerces',
+    btnResetRide: '🗑️ Réinitialiser la sortie',
+    resetConfirm: 'Effacer la position, l\'historique, la météo et les POI de la sortie en cours ?',
+    resetDone: '🗑️ Sortie réinitialisée',
     btnClose: 'Fermer',
     justNow: 'à l\'instant',
     agoMin: 'il y a {n} min',
@@ -482,6 +517,15 @@ const I18N = {
     settingsTitle: '⚙️ Settings',
     labelLang: '🌐 Language',
     langAuto: 'Automatic (browser)',
+    labelUnits: '📏 Units',
+    unitMetric: 'Metric (km · km/h · m)',
+    unitImperial: 'Imperial (mi · mph · ft)',
+    labelTimeFormat: '🕒 Time format',
+    labelTrackFreq: '📡 Auto-track interval',
+    labelPoiRadius: '💧 Water & Shops radius',
+    btnResetRide: '🗑️ Reset ride data',
+    resetConfirm: 'Clear live position, history, weather and POIs for the current ride?',
+    resetDone: '🗑️ Ride data cleared',
     btnClose: 'Close',
     justNow: 'just now',
     agoMin: '{n} min ago',
@@ -958,6 +1002,28 @@ function getLang() {
   return SUPPORTED_LANGS.includes(nav) ? nav : 'en';
 }
 
+function isImperial() {
+  return state.settings?.units === 'imperial';
+}
+function fmtDist(km, decimals = 1) {
+  const val = km * (isImperial() ? 0.621371 : 1);
+  return `${val.toFixed(decimals)} ${isImperial() ? 'mi' : 'km'}`;
+}
+function fmtSpeed(kmh, decimals = 0) {
+  const val = kmh * (isImperial() ? 0.621371 : 1);
+  return `${val.toFixed(decimals)} ${isImperial() ? 'mph' : 'km/h'}`;
+}
+function fmtEle(m) {
+  const val = Math.round(m * (isImperial() ? 3.28084 : 1));
+  return `${val} ${isImperial() ? 'ft' : 'm'}`;
+}
+function fmtTime(date) {
+  const hour12 = state.settings?.timeFormat === '12h';
+  return date.toLocaleTimeString(getLang() === 'fr' && !hour12 ? 'fr-FR' : undefined, {
+    hour: '2-digit', minute: '2-digit', hour12,
+  });
+}
+
 function t(key, vars = {}) {
   const lang = getLang();
   let str = I18N[lang]?.[key] ?? I18N.fr[key] ?? key;
@@ -981,6 +1047,14 @@ function applyLanguage() {
     const saved = state.settings?.lang;
     langSelect.value = SUPPORTED_LANGS.includes(saved) ? saved : 'auto';
   }
+  const unitSel = document.getElementById('unit-select');
+  if (unitSel) unitSel.value = state.settings?.units === 'imperial' ? 'imperial' : 'metric';
+  const tfSel = document.getElementById('time-format-select');
+  if (tfSel) tfSel.value = state.settings?.timeFormat === '12h' ? '12h' : '24h';
+  const freqSel = document.getElementById('track-freq-select');
+  if (freqSel) freqSel.value = String(state.settings?.trackIntervalMin || 30);
+  const radSel = document.getElementById('poi-radius-select');
+  if (radSel) radSel.value = String(state.settings?.poiRadiusKm || 2);
   const adminStatus = document.getElementById('admin-status');
   if (adminStatus) {
     adminStatus.textContent = state.trace ? t('pointsLoaded', { n: state.trace.points.length }) : t('noTraceShort');
@@ -1416,7 +1490,7 @@ function renderTrace() {
         const m = totalMin % 60;
         const elapsedStr = h > 0 ? (m > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`) : `${m} min`;
         const passingTime = new Date(departure.getTime() + hours * 3600000);
-        const clockStr = passingTime.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const clockStr = fmtTime(passingTime);
         const remainingKm = Math.max(0, totalDist - closest.cum);
 
         mapShowPopup(
@@ -1424,7 +1498,7 @@ function renderTrace() {
           closest.lon,
           `<div style="font-size:12px;line-height:1.5;padding:2px 4px;color:#1e293b;">
             <b>🕒 ${t('etaLabel')} ${clockStr}</b> (+${elapsedStr})<br>
-            📏 <b>${closest.cum.toFixed(1)} km</b> · ${t('leftLabel')} ${remainingKm.toFixed(1)} km
+            📏 <b>${fmtDist(closest.cum)}</b> · ${t('leftLabel')} ${fmtDist(remainingKm)}
           </div>`
         );
       },
@@ -1669,8 +1743,8 @@ function updateStats() {
 
   if (state.trace && state.trace.totalDistance) {
     const total = state.trace.totalDistance;
-    html += `<div class="stat">📏 ${t('statDist')} : <b>${total.toFixed(1)} km</b></div>`;
-    html += `<div class="stat">⛰️ ${t('statEle')} : <b>${Math.round(state.trace.totalAscent || 0)} m</b><button id="elev-toggle-btn">${t('elevProfileBtn')}</button></div>`;
+    html += `<div class="stat">📏 ${t('statDist')} : <b>${fmtDist(total)}</b></div>`;
+    html += `<div class="stat">⛰️ ${t('statEle')} : <b>${fmtEle(state.trace.totalAscent || 0)}</b><button id="elev-toggle-btn">${t('elevProfileBtn')}</button></div>`;
     if (state.showElevation) {
       html += `<canvas id="elev-canvas"></canvas>`;
     }
@@ -1682,8 +1756,8 @@ function updateStats() {
       const etaDate = dep && !isNaN(dep.getTime())
         ? new Date(dep.getTime() + (total / speed) * 3600000)
         : new Date(Date.now() + ((total - closest.cum) / speed) * 3600000);
-      const etaStr = etaDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-      html += `<div class="stat">🏁 <b>${Math.round(closest.cum)} / ${Math.round(total)} km</b> (${pct}%) · ${t('etaShort')}<b>${etaStr}</b>`;
+      const etaStr = fmtTime(etaDate);
+      html += `<div class="stat">🏁 <b>${fmtDist(closest.cum, 0)} / ${fmtDist(total, 0)}</b> (${pct}%) · ${t('etaShort')}<b>${etaStr}</b>`;
       html += `<div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div></div>`;
     }
   }
@@ -1976,15 +2050,16 @@ function toggleAutoTrack() {
     if (statusEl) statusEl.textContent = state.trace ? t('pointsLoaded', { n: state.trace.points.length }) : t('noTraceShort');
     toast(t('autoStopped'), 'info');
   } else {
+    const freqMin = state.settings?.trackIntervalMin || 30;
     sharePosition();
     requestWakeLock();
-    state.autoTrackTimer = setInterval(sharePosition, 30 * 60 * 1000);
+    state.autoTrackTimer = setInterval(sharePosition, freqMin * 60 * 1000);
     if (btn) {
       btn.textContent = t('btnStop');
       btn.className = 'danger';
     }
     if (statusEl) {
-      const nextTime = new Date(Date.now() + 30 * 60 * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      const nextTime = fmtTime(new Date(Date.now() + freqMin * 60 * 1000));
       statusEl.textContent = t('autoNext', { time: nextTime });
     }
     toast(t('autoStarted'), 'success');
@@ -2037,8 +2112,9 @@ function renderPois(elements) {
     const lon = el.lon ?? el.center?.lon;
     if (!isFinite(lat) || !isFinite(lon)) return;
 
+    const radiusKm = state.settings?.poiRadiusKm || 2;
     const closest = findClosestTracePoint(lat, lon);
-    if (closest && closest.distanceKm > 2.05) return;
+    if (closest && closest.distanceKm > radiusKm + 0.05) return;
 
     const tags = el.tags || {};
     const meta = getPoiMeta(tags);
@@ -2131,8 +2207,9 @@ function compactPois(elements) {
     const lat = el.lat ?? el.center?.lat;
     const lon = el.lon ?? el.center?.lon;
     if (!isFinite(lat) || !isFinite(lon)) continue;
+    const radiusKm = state.settings?.poiRadiusKm || 2;
     const closest = findClosestTracePoint(lat, lon);
-    if (closest && closest.distanceKm > 2.05) continue;
+    if (closest && closest.distanceKm > radiusKm + 0.05) continue;
     const t = el.tags || {};
     const tags = {};
     for (const k of ['amenity', 'landuse', 'shop', 'name', 'opening_hours']) {
@@ -2170,9 +2247,10 @@ async function searchOverpassPois() {
       }
     }
 
+    const radiusKm = state.settings?.poiRadiusKm || 2;
     const allElements = [];
-    const padLat = 0.022;
-    const padLon = 0.032;
+    const padLat = radiusKm * 0.011;
+    const padLon = radiusKm * 0.016;
     let failedChunks = 0;
     let lastChunkErr = '';
 
@@ -2283,12 +2361,22 @@ async function saveSettings() {
   const intervalKm = parseInt(document.getElementById('interval-input').value);
   const departureTime = document.getElementById('departure-input').value;
   if (!departureTime) { toast('Heure de départ manquante', 'error'); return; }
-  const lang = state.settings?.lang || 'auto';
-  const settings = { speed, intervalKm, departureTime, lang };
+  const settings = {
+    ...(state.settings || {}),
+    speed,
+    intervalKm,
+    departureTime,
+    lang: state.settings?.lang || 'auto',
+    units: state.settings?.units || 'metric',
+    timeFormat: state.settings?.timeFormat || '24h',
+    trackIntervalMin: state.settings?.trackIntervalMin || 30,
+    poiRadiusKm: state.settings?.poiRadiusKm || 2,
+  };
   try {
     await writeBasket('settings', settings);
     state.settings = settings;
     renderTrace();
+    updateStats();
     toast(t('savedToast'), 'success');
   } catch (e) {
     toast(`❌ Échec sauvegarde : ${e.message}`, 'error');
@@ -2439,6 +2527,65 @@ function setupAdminUI() {
       toast(t('savedToast'), 'success');
     } catch (err) {
       toast(`❌ Échec sauvegarde : ${err.message}`, 'error');
+    }
+  });
+  const saveExtraSetting = async (patch, rerender = true) => {
+    state.settings = { ...(state.settings || { speed: 18, intervalKm: 50, departureTime: '' }), ...patch };
+    if (rerender) {
+      renderTrace();
+      renderWeather();
+      renderHistory();
+      renderPois(state.pois?.elements || []);
+      renderPosition();
+      updateStats();
+    }
+    try {
+      await writeBasket('settings', state.settings);
+      toast(t('savedToast'), 'success');
+    } catch (err) {
+      toast(`❌ Échec sauvegarde : ${err.message}`, 'error');
+    }
+  };
+  document.getElementById('unit-select').addEventListener('change', e => saveExtraSetting({ units: e.target.value }));
+  document.getElementById('time-format-select').addEventListener('change', e => saveExtraSetting({ timeFormat: e.target.value }));
+  document.getElementById('track-freq-select').addEventListener('change', async e => {
+    const freqMin = parseInt(e.target.value, 10) || 30;
+    await saveExtraSetting({ trackIntervalMin: freqMin }, false);
+    if (state.autoTrackTimer) {
+      clearInterval(state.autoTrackTimer);
+      state.autoTrackTimer = setInterval(sharePosition, freqMin * 60 * 1000);
+      const statusEl = document.getElementById('admin-status');
+      if (statusEl) {
+        const nextTime = fmtTime(new Date(Date.now() + freqMin * 60 * 1000));
+        statusEl.textContent = t('autoNext', { time: nextTime });
+      }
+    }
+  });
+  document.getElementById('poi-radius-select').addEventListener('change', e => {
+    saveExtraSetting({ poiRadiusKm: parseInt(e.target.value, 10) || 2 }, false);
+  });
+  document.getElementById('reset-ride-btn').addEventListener('click', async () => {
+    if (!window.confirm(t('resetConfirm'))) return;
+    try {
+      await Promise.all([
+        writeBasket('position', {}),
+        writeBasket('history', { points: [] }),
+        writeBasket('weather', {}),
+        writeBasket('pois', { elements: [] }),
+      ]);
+      state.position = null;
+      state.history = { points: [] };
+      state.weather = null;
+      state.pois = { elements: [] };
+      renderPosition();
+      renderHistory();
+      renderWeather();
+      clearPois();
+      updateStats();
+      settingsModal.classList.remove('visible');
+      toast(t('resetDone'), 'success');
+    } catch (err) {
+      toast(`❌ Échec : ${err.message}`, 'error');
     }
   });
 }
