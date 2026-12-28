@@ -13,12 +13,13 @@
 
 ## 📸 Screenshots / Captures d'écran
 
-> Add screenshots to `docs/` (`desktop-spectator.png`, `desktop-admin.png`, `mobile-spectator.png`, `mobile-admin.png`) or capture them from your deployed URL.
+### Desktop — Organizer View / Vue Organisateur
+![Desktop Organizer View](docs/desktop-admin.png)
 
-| Desktop (Spectator / Admin) | Mobile (Spectator / Admin) |
-|---|---|
-| ![Desktop Spectator](docs/desktop-spectator.png) | ![Mobile Spectator](docs/mobile-spectator.png) |
-| ![Desktop Admin](docs/desktop-admin.png) | ![Mobile Admin](docs/mobile-admin.png) |
+### Mobile — Spectator, Weather Detail & Organizer Menu
+| Spectator / Spectateur | Weather Detail / Détail Météo | Organizer / Organisateur |
+|---|---|---|
+| ![Mobile Spectator](docs/mobile-spectator.png) | ![Mobile Weather Detail](docs/mobile-weather.png) | ![Mobile Organizer](docs/mobile-admin.png) |
 
 ---
 
