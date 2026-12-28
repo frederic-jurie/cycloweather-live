@@ -1,0 +1,2585 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f172a">
+<title>CycloWeather Live</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  #map { position: absolute; inset: 0; z-index: 1; }
+  .panel {
+    position: absolute;
+    background: rgba(15, 23, 42, 0.95);
+    color: #f1f5f9;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 13px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    z-index: 1100;
+  }
+  #info-panel { top: 12px; left: 12px; max-width: 280px; }
+  #info-panel h1 { margin: 0 0 4px; font-size: 15px; color: #34d399; }
+  #info-panel .sub { color: #94a3b8; font-size: 11px; }
+  #info-panel .stat { margin-top: 8px; font-size: 12px; color: #cbd5e1; }
+  #info-panel .stat b { color: #f1f5f9; }
+  #legend { bottom: 12px; left: 12px; font-size: 11px; }
+  #legend .row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  #legend .swatch { width: 16px; height: 3px; border-radius: 2px; }
+  #admin-panel {
+    top: 12px; right: 12px; width: 300px; max-height: calc(100vh - 24px);
+    overflow-y: auto; display: none;
+  }
+  #admin-panel.visible { display: block; }
+  #admin-panel h2 { margin: 0 0 8px; font-size: 13px; color: #f87171; text-transform: uppercase; letter-spacing: 0.05em; }
+  #admin-panel .section { margin-top: 12px; padding-top: 12px; border-top: 1px solid #334155; }
+  #admin-panel label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+  #admin-panel input[type="file"] { width: 100%; font-size: 12px; color: #cbd5e1; }
+  #admin-panel input[type="range"] { width: 100%; accent-color: #10b981; }
+  #admin-panel input[type="datetime-local"] { width: 100%; background: #1e293b; color: #f1f5f9; border: 1px solid #475569; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+  #admin-panel button {
+    width: 100%; padding: 8px 12px; border-radius: 8px; border: none;
+    font-weight: 600; font-size: 13px; cursor: pointer; margin-top: 8px;
+    transition: background 0.15s;
+  }
+  #admin-panel button.primary { background: #10b981; color: #fff; }
+  #admin-panel button.primary:hover { background: #059669; }
+  #admin-panel button.danger { background: #dc2626; color: #fff; }
+  #admin-panel button.danger:hover { background: #b91c1c; }
+  #admin-panel button.secondary { background: #0284c7; color: #fff; }
+  #admin-panel button.secondary:hover { background: #0369a1; }
+  #admin-panel button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #admin-panel .value { color: #34d399; font-weight: 600; }
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: #1e293b; color: #f1f5f9; padding: 10px 20px; border-radius: 10px;
+    border: 1px solid #10b981; font-size: 13px; font-weight: 500;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4); z-index: 2000;
+    display: none; max-width: 90vw;
+  }
+  #toast.show { display: block; animation: slideUp 0.3s ease; }
+  #toast.error { border-color: #ef4444; }
+  @keyframes slideUp { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  #admin-toggle-btn {
+    display: none;
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 1200;
+    background: rgba(15, 23, 42, 0.95);
+    color: #f87171;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+  @media (max-width: 600px) {
+    #info-panel { max-width: 210px; font-size: 12px; }
+    #admin-toggle-btn.visible { display: block; }
+    body.is-admin:not(.menu-open) #info-panel,
+    body.is-admin:not(.menu-open) #admin-panel {
+      display: none;
+    }
+    body.is-admin.menu-open #info-panel {
+      display: block;
+      top: 54px;
+      left: 12px;
+      right: 12px;
+      max-width: none;
+      z-index: 1150;
+    }
+    body.is-admin.menu-open #admin-panel {
+      display: block;
+      left: 12px;
+      right: 12px;
+      width: auto;
+      z-index: 1150;
+    }
+  }
+  #settings-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.65);
+    z-index: 2500;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #settings-modal.visible { display: flex; }
+  #settings-card {
+    background: #0f172a;
+    color: #f1f5f9;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 16px;
+    width: 100%;
+    max-width: 300px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  #settings-card h3 { margin: 0 0 12px; font-size: 14px; color: #34d399; }
+  #settings-card label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  #settings-card select {
+    width: 100%; background: #1e293b; color: #f1f5f9; border: 1px solid #475569;
+    border-radius: 6px; padding: 8px; font-size: 13px;
+  }
+  #settings-card button {
+    width: 100%; padding: 8px 12px; border-radius: 8px; border: none;
+    background: #334155; color: #f1f5f9; font-weight: 600; font-size: 13px;
+    cursor: pointer; margin-top: 14px;
+  }
+  #settings-card button:hover { background: #475569; }
+  .progress-bar { height: 5px; background: #334155; border-radius: 3px; overflow: hidden; margin-top: 5px; }
+  .progress-fill { height: 100%; background: #10b981; border-radius: 3px; transition: width 0.3s; }
+  #elev-toggle-btn {
+    background: #1e293b; color: #34d399; border: 1px solid #334155; border-radius: 5px;
+    font-size: 11px; padding: 1px 6px; cursor: pointer; margin-left: 6px;
+  }
+  #elev-canvas { width: 100%; height: 68px; display: block; margin-top: 6px; border-radius: 6px; background: #1e293b; cursor: crosshair; }
+  #center-pos-btn {
+    display: none; position: absolute; bottom: 96px; right: 12px; z-index: 1100;
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid #334155;
+    background: rgba(15, 23, 42, 0.95); color: #f1f5f9; font-size: 18px;
+    cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    align-items: center; justify-content: center;
+  }
+  #center-pos-btn.visible { display: flex; }
+  #poi-filter {
+    background: #1e293b; color: #f1f5f9; border: 1px solid #475569;
+    border-radius: 6px; padding: 3px 6px; font-size: 11px; width: 100%; margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<button id="admin-toggle-btn" aria-label="Menu organisateur">...</button>
+<div id="info-panel" class="panel">
+  <h1>🚴 CycloWeather Live</h1>
+  <div class="sub" data-i18n="subtitle">Suivi de trace et météo</div>
+  <div id="info-stats"></div>
+</div>
+<div id="legend" class="panel">
+  <div class="row"><span class="swatch" style="background:linear-gradient(90deg,#EA580C 50%,#FACC15 50%)"></span> <span data-i18n="legendDay">Journée (5 km)</span></div>
+  <div class="row"><span class="swatch" style="background:linear-gradient(90deg,#1E3A8A 50%,#38BDF8 50%)"></span> <span data-i18n="legendNight">Nuit (5 km)</span></div>
+  <div class="row"><span class="swatch" style="width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid #0f172a;margin:0 4px;"></span> <span data-i18n="legendHours">Repères 1 h (clic trace = heure)</span></div>
+  <div class="row"><span class="swatch" style="background:#EF4444"></span> <span data-i18n="legendPos">Position en direct</span></div>
+  <select id="poi-filter" aria-label="Filtre points d'intérêt">
+    <option value="all" data-i18n="poiAll">💧🥐 Eau &amp; Commerces</option>
+    <option value="water" data-i18n="poiWaterOnly">💧 Eau seule</option>
+    <option value="none" data-i18n="poiHide">🚫 Masquer POI</option>
+  </select>
+  <div style="margin-top:6px;padding-top:4px;border-top:1px solid #334155;font-size:10px;color:#64748b;text-align:right;">© F. Jurie</div>
+</div>
+<button id="center-pos-btn" title="Recentrer sur le cycliste">🎯</button>
+<div id="admin-panel" class="panel">
+  <h2 data-i18n="adminTitle">⚡ Mode Organisateur</h2>
+  <div id="admin-status" style="font-size:11px;color:#94a3b8;margin-bottom:8px;"></div>
+
+  <div class="section">
+    <label data-i18n="labelGpx">📂 Trace GPX</label>
+    <input type="file" id="gpx-input" accept=".gpx">
+    <div id="gpx-name" style="font-size:11px;color:#94a3b8;margin-top:4px;"></div>
+  </div>
+
+  <div class="section">
+    <label><span data-i18n="labelSpeed">⚡ Vitesse moyenne :</span> <span class="value" id="speed-val">18</span> km/h</label>
+    <input type="range" id="speed-input" min="10" max="45" value="18">
+  </div>
+
+  <div class="section">
+    <label><span data-i18n="labelInterval">📍 Intervalle météo :</span> <span class="value" id="interval-val">50</span> km</label>
+    <input type="range" id="interval-input" min="10" max="150" step="5" value="50">
+  </div>
+
+  <div class="section">
+    <label data-i18n="labelDeparture">🕒 Heure de départ</label>
+    <input type="datetime-local" id="departure-input">
+  </div>
+
+  <div class="section">
+    <button id="share-position-btn" class="danger" style="padding:18px 12px;font-size:15px;" data-i18n="btnSharePos">📍 Partager ma position</button>
+    <button id="refresh-weather-btn" class="primary" data-i18n="btnRefreshWeather">🌤️ Actualiser la météo</button>
+    <button id="search-poi-btn" class="secondary" data-i18n="btnSearchPoi">💧🥐 Eau &amp; Commerces (OSM)</button>
+    <div style="display:flex;gap:8px;margin-top:8px;">
+      <button id="auto-track-btn" class="primary" style="flex:1;margin-top:0;">▶️ Départ</button>
+      <button id="map-toggle-btn" class="secondary" style="flex:1;margin-top:0;">🗺️ CyclOSM</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px;">
+      <button id="copy-link-btn" style="flex:1;margin-top:0;background:#334155;color:#f1f5f9;" data-i18n="btnCopyLink">🔗 Lien public</button>
+      <button id="settings-btn" style="flex:1;margin-top:0;background:#334155;color:#f1f5f9;" data-i18n="btnSettings">⚙️ Réglages</button>
+    </div>
+  </div>
+</div>
+<div id="settings-modal">
+  <div id="settings-card">
+    <h3 data-i18n="settingsTitle">⚙️ Réglages</h3>
+    <label for="lang-select" data-i18n="labelLang">🌐 Langue</label>
+    <select id="lang-select">
+      <option value="auto" data-i18n="langAuto">Automatique (navigateur)</option>
+      <option value="fr">Français</option>
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="de">Deutsch</option>
+      <option value="it">Italiano</option>
+      <option value="nl">Nederlands</option>
+      <option value="pt">Português</option>
+    </select>
+    <div id="admin-token-wrap" style="display:none;margin-top:12px;">
+      <label for="admin-token-input" data-i18n="adminTokenLabel">🔑 Code Admin (ADMIN_TOKEN)</label>
+      <input type="password" id="admin-token-input" style="width:100%;background:#1e293b;color:#f1f5f9;border:1px solid #475569;border-radius:6px;padding:7px 8px;font-size:13px;" placeholder="••••••">
+    </div>
+    <button id="settings-close-btn" data-i18n="btnClose">Fermer</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+// ============================================================
+// CONFIGURATION
+// ============================================================
+const CONFIG = {
+  GOOGLE_MAPS_API_KEY: '', // Chargée depuis le secret Cloudflare via /api/config
+};
+
+const API_URL = '/api/basket';
+const IS_ADMIN = new URLSearchParams(window.location.search).has('admin');
+
+// ============================================================
+// ÉTAT GLOBAL
+// ============================================================
+const state = {
+  map: null,
+  leafletMap: null,
+  mapProvider: 'google',
+  googleMapsKey: '',
+  requiresAdminToken: false,
+  wakeLock: null,
+  showElevation: false,
+  trace: null,
+  weather: null,
+  position: null,
+  history: null,
+  pois: null,
+  settings: null,
+  tracePolylines: [],
+  kmTickMarkers: [],
+  timeMarkers: [],
+  timeInfoWindow: null,
+  weatherMarkers: [],
+  historyMarkers: [],
+  poiMarkers: [],
+  positionMarker: null,
+  startMarker: null,
+  endMarker: null,
+  pollTimers: [],
+  autoTrackTimer: null,
+};
+
+// ============================================================
+// STORAGE API (Cloudflare Worker + KV)
+// ============================================================
+async function readBasket(name) {
+  try {
+    const res = await fetch(`${API_URL}/${name}`);
+    if (!res.ok) return null;
+    const text = await res.text();
+    if (!text || text === '{}' || text === 'null') return null;
+    return JSON.parse(text);
+  } catch (e) {
+    console.warn(`Lecture panier ${name} échouée:`, e);
+    return null;
+  }
+}
+
+async function writeBasket(name, data) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (state.requiresAdminToken) {
+    let token = localStorage.getItem('adminToken') || '';
+    if (!token) {
+      token = window.prompt(t('adminTokenPrompt')) || '';
+      if (token) localStorage.setItem('adminToken', token);
+    }
+    if (token) headers['X-Admin-Token'] = token;
+  }
+  const res = await fetch(`${API_URL}/${name}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(data),
+  });
+  const txt = await res.text();
+  if (res.status === 401 && state.requiresAdminToken) {
+    localStorage.removeItem('adminToken');
+    const modal = document.getElementById('settings-modal');
+    if (modal) modal.classList.add('visible');
+    throw new Error(t('adminTokenInvalid'));
+  }
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} sur ${name} : ${txt}`);
+  }
+  try { return JSON.parse(txt); } catch { return txt; }
+}
+
+// ============================================================
+// GÉO HELPERS
+// ============================================================
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 +
+            Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) *
+            Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function bearing(lat1, lon1, lat2, lon2) {
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const lat1r = lat1 * Math.PI / 180;
+  const lat2r = lat2 * Math.PI / 180;
+  const y = Math.sin(dLon) * Math.cos(lat2r);
+  const x = Math.cos(lat1r) * Math.sin(lat2r) - Math.sin(lat1r) * Math.cos(lat2r) * Math.cos(dLon);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+function isDaytime(lat, lon, date) {
+  const start = new Date(date.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor((date - start) / 86400000);
+  const decl = 23.45 * Math.sin(2 * Math.PI * (284 + dayOfYear) / 365) * Math.PI / 180;
+  const latRad = lat * Math.PI / 180;
+  const cosH = -Math.tan(latRad) * Math.tan(decl);
+  if (cosH <= -1) return true;
+  if (cosH >= 1) return false;
+  const hourAngle = Math.acos(cosH) * 180 / Math.PI;
+  const sunrise = 12 - hourAngle / 15;
+  const sunset = 12 + hourAngle / 15;
+  const hours = date.getHours() + date.getMinutes() / 60;
+  return hours >= sunrise && hours <= sunset;
+}
+
+const I18N = {
+  fr: {
+    subtitle: 'Suivi de trace et météo',
+    legendDay: 'Journée (5 km)',
+    legendNight: 'Nuit (5 km)',
+    legendHours: 'Repères 1 h (clic trace = heure)',
+    legendPos: 'Position en direct',
+    legendPois: 'Eau & Commerces',
+    adminTitle: '⚡ Mode Organisateur',
+    labelGpx: '📂 Trace GPX',
+    labelSpeed: '⚡ Vitesse moyenne :',
+    labelInterval: '📍 Intervalle météo :',
+    labelDeparture: '🕒 Heure de départ',
+    btnSharePos: '📍 Partager ma position',
+    btnRefreshWeather: '🌤️ Actualiser la météo',
+    btnSearchPoi: '💧🥐 Eau & Commerces (OSM)',
+    btnStart: '▶️ Départ',
+    btnStop: '⏹️ Arrêt',
+    btnSettings: '⚙️ Réglages',
+    btnCopyLink: '🔗 Lien public',
+    linkCopied: '🔗 Lien spectateurs copié',
+    poiAll: '💧🥐 Eau & Commerces',
+    poiWaterOnly: '💧 Eau seule',
+    poiHide: '🚫 Masquer POI',
+    centerTitle: 'Recentrer sur le cycliste',
+    adminTokenLabel: '🔑 Code Admin (ADMIN_TOKEN)',
+    adminTokenPrompt: 'Entrez le code administrateur (ADMIN_TOKEN) :',
+    adminTokenInvalid: 'Code admin invalide ou manquant',
+    etaShort: 'Arrivée ~',
+    elevProfileBtn: '📈 Profil',
+    autoNext: '📡 Suivi actif · prochaine maj {time}',
+    settingsTitle: '⚙️ Réglages',
+    labelLang: '🌐 Langue',
+    langAuto: 'Automatique (navigateur)',
+    btnClose: 'Fermer',
+    justNow: 'à l\'instant',
+    agoMin: 'il y a {n} min',
+    agoH: 'il y a {n} h',
+    agoD: 'il y a {n} j',
+    wClear: 'Ciel dégagé',
+    wPartly: 'Éclaircies',
+    wCloudy: 'Couvert',
+    wFog: 'Brouillard',
+    wDrizzle: 'Bruine',
+    wRain: 'Pluie',
+    wSnow: 'Neige',
+    wStorm: 'Orage',
+    wStd: 'Variable',
+    statDist: 'Distance',
+    statEle: 'Dénivelé',
+    statLastPos: 'Dernière position',
+    statWeather: 'Météo',
+    noTrace: 'Aucune trace chargée',
+    etaLabel: 'Passage prévu :',
+    leftLabel: 'reste',
+    startLabel: 'Départ',
+    finishLabel: 'Arrivée',
+    savedToast: '💾 Réglages enregistrés',
+    autoStopped: '⏹️ Partage automatique arrêté',
+    autoStarted: '▶️ Départ lancé : partage automatique toutes les 30 min',
+    posTitle: '📍 Position du cycliste',
+    histTitle: '📌 Passage enregistré',
+    stageLabel: '📍 Étape {km} km',
+    passLabel: 'Passage :',
+    altLabel: 'Altitude :',
+    tempLabel: 'Température :',
+    windLabel: 'Vent :',
+    precipLabel: 'Précip. :',
+    cloudsLabel: 'Nuages :',
+    headwindLabel: 'Face :',
+    crosswindLabel: 'Travers :',
+    poiWater: 'Point d\'eau',
+    poiToilets: 'Toilettes publiques',
+    poiCemetery: 'Cimetière (eau possible)',
+    poiBakery: 'Boulangerie',
+    poiSupermarket: 'Supérette / Magasin',
+    poiFuel: 'Station-service',
+    poiDefault: 'Point d\'intérêt',
+    poiHours: 'Horaires :',
+    poiNoHours: 'Horaires non renseignés',
+    poiFromTrace: 'de la trace',
+    pointsLoaded: '{n} points chargés',
+    noTraceShort: 'Aucune trace',
+  },
+  en: {
+    subtitle: 'Live route & weather',
+    legendDay: 'Daytime (5 km)',
+    legendNight: 'Night (5 km)',
+    legendHours: '1h markers (click route = ETA)',
+    legendPos: 'Live position',
+    legendPois: 'Water & Shops',
+    adminTitle: '⚡ Organizer Mode',
+    labelGpx: '📂 GPX Track',
+    labelSpeed: '⚡ Average speed:',
+    labelInterval: '📍 Weather interval:',
+    labelDeparture: '🕒 Departure time',
+    btnSharePos: '📍 Share my location',
+    btnRefreshWeather: '🌤️ Refresh weather',
+    btnSearchPoi: '💧🥐 Water & Shops (OSM)',
+    btnStart: '▶️ Start',
+    btnStop: '⏹️ Stop',
+    btnSettings: '⚙️ Settings',
+    btnCopyLink: '🔗 Public link',
+    linkCopied: '🔗 Public link copied',
+    poiAll: '💧🥐 Water & Shops',
+    poiWaterOnly: '💧 Water only',
+    poiHide: '🚫 Hide POIs',
+    centerTitle: 'Center on cyclist',
+    adminTokenLabel: '🔑 Admin Token (ADMIN_TOKEN)',
+    adminTokenPrompt: 'Enter admin token (ADMIN_TOKEN):',
+    adminTokenInvalid: 'Invalid or missing admin token',
+    etaShort: 'ETA ~',
+    elevProfileBtn: '📈 Profile',
+    autoNext: '📡 Tracking on · next update {time}',
+    settingsTitle: '⚙️ Settings',
+    labelLang: '🌐 Language',
+    langAuto: 'Automatic (browser)',
+    btnClose: 'Close',
+    justNow: 'just now',
+    agoMin: '{n} min ago',
+    agoH: '{n} h ago',
+    agoD: '{n} d ago',
+    wClear: 'Clear sky',
+    wPartly: 'Partly cloudy',
+    wCloudy: 'Overcast',
+    wFog: 'Fog',
+    wDrizzle: 'Drizzle',
+    wRain: 'Rain',
+    wSnow: 'Snow',
+    wStorm: 'Thunderstorm',
+    wStd: 'Standard',
+    statDist: 'Distance',
+    statEle: 'Elevation',
+    statLastPos: 'Last position',
+    statWeather: 'Weather',
+    noTrace: 'No track loaded',
+    etaLabel: 'Estimated ETA:',
+    leftLabel: 'left',
+    startLabel: 'Start',
+    finishLabel: 'Finish',
+    savedToast: '💾 Settings saved',
+    autoStopped: '⏹️ Auto-tracking stopped',
+    autoStarted: '▶️ Started: auto-sharing every 30 min',
+    posTitle: '📍 Cyclist position',
+    histTitle: '📌 Recorded waypoint',
+    stageLabel: '📍 Stage {km} km',
+    passLabel: 'ETA:',
+    altLabel: 'Elevation:',
+    tempLabel: 'Temperature:',
+    windLabel: 'Wind:',
+    precipLabel: 'Precip.:',
+    cloudsLabel: 'Clouds:',
+    headwindLabel: 'Headwind:',
+    crosswindLabel: 'Crosswind:',
+    poiWater: 'Drinking water',
+    poiToilets: 'Public toilets',
+    poiCemetery: 'Cemetery (possible water)',
+    poiBakery: 'Bakery',
+    poiSupermarket: 'Grocery / Supermarket',
+    poiFuel: 'Gas station',
+    poiDefault: 'Point of interest',
+    poiHours: 'Hours:',
+    poiNoHours: 'Opening hours unknown',
+    poiFromTrace: 'from route',
+    pointsLoaded: '{n} points loaded',
+    noTraceShort: 'No track',
+  },
+  es: {
+    subtitle: 'Ruta y meteo en directo',
+    legendDay: 'Día (5 km)',
+    legendNight: 'Noche (5 km)',
+    legendHours: 'Marcas 1 h (clic ruta = hora)',
+    legendPos: 'Posición en directo',
+    legendPois: 'Agua y Comercios',
+    adminTitle: '⚡ Modo Organizador',
+    labelGpx: '📂 Track GPX',
+    labelSpeed: '⚡ Velocidad media:',
+    labelInterval: '📍 Intervalo meteo:',
+    labelDeparture: '🕒 Hora de salida',
+    btnSharePos: '📍 Compartir mi posición',
+    btnRefreshWeather: '🌤️ Actualizar meteo',
+    btnSearchPoi: '💧🥐 Agua y Comercios (OSM)',
+    btnStart: '▶️ Iniciar',
+    btnStop: '⏹️ Detener',
+    btnSettings: '⚙️ Ajustes',
+    btnCopyLink: '🔗 Enlace público',
+    linkCopied: '🔗 Enlace público copiado',
+    poiAll: '💧🥐 Agua y Comercios',
+    poiWaterOnly: '💧 Solo agua',
+    poiHide: '🚫 Ocultar POI',
+    centerTitle: 'Centrar en el ciclista',
+    adminTokenLabel: '🔑 Código Admin (ADMIN_TOKEN)',
+    adminTokenPrompt: 'Introduce el código de administrador (ADMIN_TOKEN):',
+    adminTokenInvalid: 'Código admin inválido o faltante',
+    etaShort: 'Llegada ~',
+    elevProfileBtn: '📈 Perfil',
+    autoNext: '📡 Seguimiento activo · próx. {time}',
+    settingsTitle: '⚙️ Ajustes',
+    labelLang: '🌐 Idioma',
+    langAuto: 'Automático (navegador)',
+    btnClose: 'Cerrar',
+    justNow: 'ahora mismo',
+    agoMin: 'hace {n} min',
+    agoH: 'hace {n} h',
+    agoD: 'hace {n} d',
+    wClear: 'Despejado',
+    wPartly: 'Intervalos nubosos',
+    wCloudy: 'Nublado',
+    wFog: 'Niebla',
+    wDrizzle: 'Llovizna',
+    wRain: 'Lluvia',
+    wSnow: 'Nieve',
+    wStorm: 'Tormenta',
+    wStd: 'Variable',
+    statDist: 'Distancia',
+    statEle: 'Desnivel',
+    statLastPos: 'Última posición',
+    statWeather: 'Meteo',
+    noTrace: 'Ningún track cargado',
+    etaLabel: 'Paso previsto:',
+    leftLabel: 'restan',
+    startLabel: 'Salida',
+    finishLabel: 'Meta',
+    savedToast: '💾 Ajustes guardados',
+    autoStopped: '⏹️ Seguimiento detenido',
+    autoStarted: '▶️ Iniciado: envío automático cada 30 min',
+    posTitle: '📍 Posición del ciclista',
+    histTitle: '📌 Punto registrado',
+    stageLabel: '📍 Etapa {km} km',
+    passLabel: 'Paso:',
+    altLabel: 'Altitud:',
+    tempLabel: 'Temperatura:',
+    windLabel: 'Viento:',
+    precipLabel: 'Precip.:',
+    cloudsLabel: 'Nubes:',
+    headwindLabel: 'Cara:',
+    crosswindLabel: 'Lateral:',
+    poiWater: 'Agua potable',
+    poiToilets: 'Aseos públicos',
+    poiCemetery: 'Cementerio (agua posible)',
+    poiBakery: 'Panadería',
+    poiSupermarket: 'Supermercado / Tienda',
+    poiFuel: 'Gasolinera',
+    poiDefault: 'Punto de interés',
+    poiHours: 'Horario:',
+    poiNoHours: 'Horario no disponible',
+    poiFromTrace: 'de la ruta',
+    pointsLoaded: '{n} puntos cargados',
+    noTraceShort: 'Sin track',
+  },
+  de: {
+    subtitle: 'Live-Route & Wetter',
+    legendDay: 'Tag (5 km)',
+    legendNight: 'Nacht (5 km)',
+    legendHours: '1h-Marken (Klick = Ankunft)',
+    legendPos: 'Live-Position',
+    legendPois: 'Wasser & Läden',
+    adminTitle: '⚡ Organisator-Modus',
+    labelGpx: '📂 GPX-Track',
+    labelSpeed: '⚡ Durchschnittstempo:',
+    labelInterval: '📍 Wetter-Intervall:',
+    labelDeparture: '🕒 Startzeit',
+    btnSharePos: '📍 Position teilen',
+    btnRefreshWeather: '🌤️ Wetter aktualisieren',
+    btnSearchPoi: '💧🥐 Wasser & Läden (OSM)',
+    btnStart: '▶️ Start',
+    btnStop: '⏹️ Stopp',
+    btnSettings: '⚙️ Einstellungen',
+    btnCopyLink: '🔗 Öffentl. Link',
+    linkCopied: '🔗 Öffentlicher Link kopiert',
+    poiAll: '💧🥐 Wasser & Läden',
+    poiWaterOnly: '💧 Nur Wasser',
+    poiHide: '🚫 POI ausblenden',
+    centerTitle: 'Auf Radfahrer zentrieren',
+    adminTokenLabel: '🔑 Admin-Code (ADMIN_TOKEN)',
+    adminTokenPrompt: 'Admin-Code eingeben (ADMIN_TOKEN):',
+    adminTokenInvalid: 'Ungültiger oder fehlender Admin-Code',
+    etaShort: 'Ziel ~',
+    elevProfileBtn: '📈 Profil',
+    autoNext: '📡 Tracking aktiv · nächstes {time}',
+    settingsTitle: '⚙️ Einstellungen',
+    labelLang: '🌐 Sprache',
+    langAuto: 'Automatisch (Browser)',
+    btnClose: 'Schließen',
+    justNow: 'gerade eben',
+    agoMin: 'vor {n} Min.',
+    agoH: 'vor {n} Std.',
+    agoD: 'vor {n} T.',
+    wClear: 'Klar',
+    wPartly: 'Leicht bewölkt',
+    wCloudy: 'Bedeckt',
+    wFog: 'Nebel',
+    wDrizzle: 'Nieselregen',
+    wRain: 'Regen',
+    wSnow: 'Schnee',
+    wStorm: 'Gewitter',
+    wStd: 'Wechselhaft',
+    statDist: 'Distanz',
+    statEle: 'Höhenmeter',
+    statLastPos: 'Letzte Position',
+    statWeather: 'Wetter',
+    noTrace: 'Kein Track geladen',
+    etaLabel: 'Geschätzte Zeit:',
+    leftLabel: 'übrig',
+    startLabel: 'Start',
+    finishLabel: 'Ziel',
+    savedToast: '💾 Einstellungen gespeichert',
+    autoStopped: '⏹️ Auto-Tracking gestoppt',
+    autoStarted: '▶️ Gestartet: automatisches Teilen alle 30 Min.',
+    posTitle: '📍 Position des Radfahrers',
+    histTitle: '📌 Wegpunkt',
+    stageLabel: '📍 Etappe {km} km',
+    passLabel: 'Zeit:',
+    altLabel: 'Höhe:',
+    tempLabel: 'Temperatur:',
+    windLabel: 'Wind:',
+    precipLabel: 'Niederschl.:',
+    cloudsLabel: 'Wolken:',
+    headwindLabel: 'Gegenwind:',
+    crosswindLabel: 'Seitenwind:',
+    poiWater: 'Trinkwasser',
+    poiToilets: 'Öffentliche Toilette',
+    poiCemetery: 'Friedhof (evtl. Wasser)',
+    poiBakery: 'Bäckerei',
+    poiSupermarket: 'Supermarkt / Laden',
+    poiFuel: 'Tankstelle',
+    poiDefault: 'Sonderziel',
+    poiHours: 'Öffnungszeiten:',
+    poiNoHours: 'Keine Öffnungszeiten',
+    poiFromTrace: 'von der Route',
+    pointsLoaded: '{n} Punkte geladen',
+    noTraceShort: 'Kein Track',
+  },
+  it: {
+    subtitle: 'Traccia e meteo in diretta',
+    legendDay: 'Giorno (5 km)',
+    legendNight: 'Notte (5 km)',
+    legendHours: 'Segni 1 h (clic = orario)',
+    legendPos: 'Posizione in diretta',
+    legendPois: 'Acqua e Negozi',
+    adminTitle: '⚡ Modalità Organizzatore',
+    labelGpx: '📂 Traccia GPX',
+    labelSpeed: '⚡ Velocità media:',
+    labelInterval: '📍 Intervallo meteo:',
+    labelDeparture: '🕒 Ora di partenza',
+    btnSharePos: '📍 Condividi posizione',
+    btnRefreshWeather: '🌤️ Aggiorna meteo',
+    btnSearchPoi: '💧🥐 Acqua e Negozi (OSM)',
+    btnStart: '▶️ Avvia',
+    btnStop: '⏹️ Stop',
+    btnSettings: '⚙️ Impostazioni',
+    btnCopyLink: '🔗 Link pubblico',
+    linkCopied: '🔗 Link pubblico copiato',
+    poiAll: '💧🥐 Acqua e Negozi',
+    poiWaterOnly: '💧 Solo acqua',
+    poiHide: '🚫 Nascondi POI',
+    centerTitle: 'Centra sul ciclista',
+    adminTokenLabel: '🔑 Codice Admin (ADMIN_TOKEN)',
+    adminTokenPrompt: 'Inserisci il codice admin (ADMIN_TOKEN):',
+    adminTokenInvalid: 'Codice admin non valido o mancante',
+    etaShort: 'Arrivo ~',
+    elevProfileBtn: '📈 Profilo',
+    autoNext: '📡 Tracciamento attivo · pross. {time}',
+    settingsTitle: '⚙️ Impostazioni',
+    labelLang: '🌐 Lingua',
+    langAuto: 'Automatico (browser)',
+    btnClose: 'Chiudi',
+    justNow: 'proprio ora',
+    agoMin: '{n} min fa',
+    agoH: '{n} h fa',
+    agoD: '{n} g fa',
+    wClear: 'Sereno',
+    wPartly: 'Poco nuvoloso',
+    wCloudy: 'Coperto',
+    wFog: 'Nebbia',
+    wDrizzle: 'Pioggerella',
+    wRain: 'Pioggia',
+    wSnow: 'Neve',
+    wStorm: 'Temporale',
+    wStd: 'Variabile',
+    statDist: 'Distanza',
+    statEle: 'Dislivello',
+    statLastPos: 'Ultima posizione',
+    statWeather: 'Meteo',
+    noTrace: 'Nessuna traccia caricata',
+    etaLabel: 'Passaggio previsto:',
+    leftLabel: 'mancano',
+    startLabel: 'Partenza',
+    finishLabel: 'Arrivo',
+    savedToast: '💾 Impostazioni salvate',
+    autoStopped: '⏹️ Invio automatico fermato',
+    autoStarted: '▶️ Avviato: invio ogni 30 min',
+    posTitle: '📍 Posizione del ciclista',
+    histTitle: '📌 Passaggio registrato',
+    stageLabel: '📍 Tappa {km} km',
+    passLabel: 'Passaggio:',
+    altLabel: 'Altitudine:',
+    tempLabel: 'Temperatura:',
+    windLabel: 'Vento:',
+    precipLabel: 'Precip.:',
+    cloudsLabel: 'Nuvole:',
+    headwindLabel: 'Contrario:',
+    crosswindLabel: 'Laterale:',
+    poiWater: 'Acqua potabile',
+    poiToilets: 'Bagni pubblici',
+    poiCemetery: 'Cimitero (acqua possibile)',
+    poiBakery: 'Panificio',
+    poiSupermarket: 'Supermercato / Negozio',
+    poiFuel: 'Stazione di servizio',
+    poiDefault: 'Punto d\'interesse',
+    poiHours: 'Orari:',
+    poiNoHours: 'Orari non disponibili',
+    poiFromTrace: 'dal percorso',
+    pointsLoaded: '{n} punti caricati',
+    noTraceShort: 'Nessuna traccia',
+  },
+  nl: {
+    subtitle: 'Live route & weer',
+    legendDay: 'Dag (5 km)',
+    legendNight: 'Nacht (5 km)',
+    legendHours: '1u-punten (klik = tijd)',
+    legendPos: 'Live positie',
+    legendPois: 'Water & Winkels',
+    adminTitle: '⚡ Organisator-modus',
+    labelGpx: '📂 GPX-route',
+    labelSpeed: '⚡ Gem. snelheid:',
+    labelInterval: '📍 Weer-interval:',
+    labelDeparture: '🕒 Vertrektijd',
+    btnSharePos: '📍 Deel mijn positie',
+    btnRefreshWeather: '🌤️ Weer vernieuwen',
+    btnSearchPoi: '💧🥐 Water & Winkels (OSM)',
+    btnStart: '▶️ Start',
+    btnStop: '⏹️ Stop',
+    btnSettings: '⚙️ Instellingen',
+    btnCopyLink: '🔗 Publieke link',
+    linkCopied: '🔗 Publieke link gekopieerd',
+    poiAll: '💧🥐 Water & Winkels',
+    poiWaterOnly: '💧 Alleen water',
+    poiHide: '🚫 Verberg POI',
+    centerTitle: 'Centreer op fietser',
+    adminTokenLabel: '🔑 Admin-code (ADMIN_TOKEN)',
+    adminTokenPrompt: 'Voer admin-code in (ADMIN_TOKEN):',
+    adminTokenInvalid: 'Ongeldige of ontbrekende admin-code',
+    etaShort: 'Aankomst ~',
+    elevProfileBtn: '📈 Profiel',
+    autoNext: '📡 Tracking actief · volg. {time}',
+    settingsTitle: '⚙️ Instellingen',
+    labelLang: '🌐 Taal',
+    langAuto: 'Automatisch (browser)',
+    btnClose: 'Sluiten',
+    justNow: 'zojuist',
+    agoMin: '{n} min geleden',
+    agoH: '{n} u geleden',
+    agoD: '{n} d geleden',
+    wClear: 'Helder',
+    wPartly: 'Licht bewolkt',
+    wCloudy: 'Bewolkt',
+    wFog: 'Mist',
+    wDrizzle: 'Motregen',
+    wRain: 'Regen',
+    wSnow: 'Sneeuw',
+    wStorm: 'Onweer',
+    wStd: 'Wisselend',
+    statDist: 'Afstand',
+    statEle: 'Hoogtemeters',
+    statLastPos: 'Laatste positie',
+    statWeather: 'Weer',
+    noTrace: 'Geen route geladen',
+    etaLabel: 'Verwachte tijd:',
+    leftLabel: 'te gaan',
+    startLabel: 'Start',
+    finishLabel: 'Finish',
+    savedToast: '💾 Instellingen opgeslagen',
+    autoStopped: '⏹️ Auto-tracking gestopt',
+    autoStarted: '▶️ Gestart: elke 30 min delen',
+    posTitle: '📍 Positie fietser',
+    histTitle: '📌 Vastgelegd punt',
+    stageLabel: '📍 Punt {km} km',
+    passLabel: 'Tijd:',
+    altLabel: 'Hoogte:',
+    tempLabel: 'Temperatuur:',
+    windLabel: 'Wind:',
+    precipLabel: 'Neerslag:',
+    cloudsLabel: 'Bewolking:',
+    headwindLabel: 'Tegenwind:',
+    crosswindLabel: 'Zijwind:',
+    poiWater: 'Drinkwater',
+    poiToilets: 'Openbaar toilet',
+    poiCemetery: 'Begraafplaats (evt. water)',
+    poiBakery: 'Bakkerij',
+    poiSupermarket: 'Supermarkt / Winkel',
+    poiFuel: 'Tankstation',
+    poiDefault: 'Interessepunt',
+    poiHours: 'Openingstijden:',
+    poiNoHours: 'Geen openingstijden',
+    poiFromTrace: 'van de route',
+    pointsLoaded: '{n} punten geladen',
+    noTraceShort: 'Geen route',
+  },
+  pt: {
+    subtitle: 'Rota e meteorologia ao vivo',
+    legendDay: 'Dia (5 km)',
+    legendNight: 'Noite (5 km)',
+    legendHours: 'Marcas 1 h (clique = hora)',
+    legendPos: 'Posição ao vivo',
+    legendPois: 'Água e Lojas',
+    adminTitle: '⚡ Modo Organizador',
+    labelGpx: '📂 Trajeto GPX',
+    labelSpeed: '⚡ Velocidade média:',
+    labelInterval: '📍 Intervalo meteo:',
+    labelDeparture: '🕒 Hora de partida',
+    btnSharePos: '📍 Partilhar posição',
+    btnRefreshWeather: '🌤️ Atualizar meteo',
+    btnSearchPoi: '💧🥐 Água e Lojas (OSM)',
+    btnStart: '▶️ Iniciar',
+    btnStop: '⏹️ Parar',
+    btnSettings: '⚙️ Definições',
+    btnCopyLink: '🔗 Link público',
+    linkCopied: '🔗 Link público copiado',
+    poiAll: '💧🥐 Água e Lojas',
+    poiWaterOnly: '💧 Só água',
+    poiHide: '🚫 Ocultar POI',
+    centerTitle: 'Centrar no ciclista',
+    adminTokenLabel: '🔑 Código Admin (ADMIN_TOKEN)',
+    adminTokenPrompt: 'Introduza o código admin (ADMIN_TOKEN):',
+    adminTokenInvalid: 'Código admin inválido ou em falta',
+    etaShort: 'Chegada ~',
+    elevProfileBtn: '📈 Perfil',
+    autoNext: '📡 Seguimento ativo · próx. {time}',
+    settingsTitle: '⚙️ Definições',
+    labelLang: '🌐 Idioma',
+    langAuto: 'Automático (navegador)',
+    btnClose: 'Fechar',
+    justNow: 'agora mesmo',
+    agoMin: 'há {n} min',
+    agoH: 'há {n} h',
+    agoD: 'há {n} d',
+    wClear: 'Céu limpo',
+    wPartly: 'Parcialmente nublado',
+    wCloudy: 'Nublado',
+    wFog: 'Nevoeiro',
+    wDrizzle: 'Chuvisco',
+    wRain: 'Chuva',
+    wSnow: 'Neve',
+    wStorm: 'Trovoada',
+    wStd: 'Variável',
+    statDist: 'Distância',
+    statEle: 'Desnível',
+    statLastPos: 'Última posição',
+    statWeather: 'Meteo',
+    noTrace: 'Nenhum trajeto carregado',
+    etaLabel: 'Passagem prevista:',
+    leftLabel: 'faltam',
+    startLabel: 'Partida',
+    finishLabel: 'Chegada',
+    savedToast: '💾 Definições guardadas',
+    autoStopped: '⏹️ Seguimento parado',
+    autoStarted: '▶️ Iniciado: partilha a cada 30 min',
+    posTitle: '📍 Posição do ciclista',
+    histTitle: '📌 Ponto registado',
+    stageLabel: '📍 Etapa {km} km',
+    passLabel: 'Passagem:',
+    altLabel: 'Altitude:',
+    tempLabel: 'Temperatura:',
+    windLabel: 'Vento:',
+    precipLabel: 'Precip.:',
+    cloudsLabel: 'Nuvens:',
+    headwindLabel: 'Frente:',
+    crosswindLabel: 'Lateral:',
+    poiWater: 'Água potável',
+    poiToilets: 'WC público',
+    poiCemetery: 'Cemitério (água possível)',
+    poiBakery: 'Padaria',
+    poiSupermarket: 'Supermercado / Loja',
+    poiFuel: 'Posto de combustível',
+    poiDefault: 'Ponto de interesse',
+    poiHours: 'Horário:',
+    poiNoHours: 'Horário indisponível',
+    poiFromTrace: 'da rota',
+    pointsLoaded: '{n} pontos carregados',
+    noTraceShort: 'Sem trajeto',
+  },
+};
+
+const SUPPORTED_LANGS = ['fr', 'en', 'es', 'de', 'it', 'nl', 'pt'];
+
+function getLang() {
+  const saved = state.settings?.lang;
+  if (SUPPORTED_LANGS.includes(saved)) return saved;
+  const nav = (navigator.language || '').toLowerCase().slice(0, 2);
+  return SUPPORTED_LANGS.includes(nav) ? nav : 'en';
+}
+
+function t(key, vars = {}) {
+  const lang = getLang();
+  let str = I18N[lang]?.[key] ?? I18N.fr[key] ?? key;
+  for (const [k, v] of Object.entries(vars)) {
+    str = str.replace(`{${k}}`, v);
+  }
+  return str;
+}
+
+function applyLanguage() {
+  const lang = getLang();
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    el.textContent = t(key);
+  });
+  const autoBtn = document.getElementById('auto-track-btn');
+  if (autoBtn) autoBtn.textContent = state.autoTrackTimer ? t('btnStop') : t('btnStart');
+  const langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    const saved = state.settings?.lang;
+    langSelect.value = SUPPORTED_LANGS.includes(saved) ? saved : 'auto';
+  }
+  const adminStatus = document.getElementById('admin-status');
+  if (adminStatus) {
+    adminStatus.textContent = state.trace ? t('pointsLoaded', { n: state.trace.points.length }) : t('noTraceShort');
+  }
+  const centerBtn = document.getElementById('center-pos-btn');
+  if (centerBtn) centerBtn.title = t('centerTitle');
+}
+
+function getWeatherInfo(code) {
+  if (code === 0) return { icon: '☀️', desc: t('wClear') };
+  if ([1, 2].includes(code)) return { icon: '🌤️', desc: t('wPartly') };
+  if (code === 3) return { icon: '☁️', desc: t('wCloudy') };
+  if ([45, 48].includes(code)) return { icon: '🌫️', desc: t('wFog') };
+  if ([51, 53, 55, 56, 57].includes(code)) return { icon: '🌦️', desc: t('wDrizzle') };
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { icon: '🌧️', desc: t('wRain') };
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return { icon: '❄️', desc: t('wSnow') };
+  if ([95, 96, 99].includes(code)) return { icon: '⛈️', desc: t('wStorm') };
+  return { icon: '🌡️', desc: t('wStd') };
+}
+
+function formatDateLocal(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function timeAgo(iso) {
+  if (!iso) return '';
+  const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (diff < 60) return t('justNow');
+  if (diff < 3600) return t('agoMin', { n: Math.floor(diff/60) });
+  if (diff < 86400) return t('agoH', { n: Math.floor(diff/3600) });
+  return t('agoD', { n: Math.floor(diff/86400) });
+}
+
+// ============================================================
+// MOTEUR DE CARTE (Google Maps + CyclOSM / Leaflet)
+// ============================================================
+async function loadConfigKey() {
+  let apiKey = CONFIG.GOOGLE_MAPS_API_KEY;
+  if (!apiKey) {
+    try {
+      const res = await fetch('/api/config');
+      if (res.ok) {
+        const cfg = await res.json();
+        apiKey = cfg.googleMapsApiKey || '';
+        state.requiresAdminToken = Boolean(cfg.requiresAdminToken);
+      }
+    } catch (e) {
+      console.warn('Lecture /api/config échouée:', e);
+    }
+  }
+  state.googleMapsKey = apiKey;
+}
+
+function loadGoogleMaps(apiKey) {
+  if (window.google && window.google.maps) return Promise.resolve(window.google.maps);
+  return new Promise((resolve, reject) => {
+    window.__gmapsCallback = () => resolve(window.google.maps);
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&callback=__gmapsCallback`;
+    script.async = true; script.defer = true;
+    script.onerror = () => reject(new Error('Impossible de charger Google Maps'));
+    document.head.appendChild(script);
+  });
+}
+
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.async = true; script.defer = true;
+    script.onload = () => resolve(window.L);
+    script.onerror = () => reject(new Error('Impossible de charger Leaflet'));
+    document.head.appendChild(script);
+  });
+}
+
+async function initMapEngine() {
+  if (state.leafletMap) {
+    state.leafletMap.remove();
+    state.leafletMap = null;
+  }
+  state.map = null;
+  state.timeInfoWindow = null;
+  document.getElementById('map').innerHTML = '';
+
+  if (state.mapProvider === 'google' && state.googleMapsKey) {
+    try {
+      await loadGoogleMaps(state.googleMapsKey);
+      state.map = new google.maps.Map(document.getElementById('map'), {
+        center: { lat: 48.6, lng: -1.4 },
+        zoom: 9,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: true,
+      });
+      return;
+    } catch (e) {
+      console.warn('Google Maps indisponible, bascule sur CyclOSM:', e);
+      state.mapProvider = 'cyclosm';
+    }
+  }
+
+  await loadLeaflet();
+  state.leafletMap = L.map('map', { center: [48.6, -1.4], zoom: 9, zoomControl: false });
+  L.control.zoom({ position: 'bottomright' }).addTo(state.leafletMap);
+  L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', {
+    maxZoom: 20,
+    attribution: '© OpenStreetMap · CyclOSM',
+  }).addTo(state.leafletMap);
+}
+
+function mapShowPopup(lat, lon, html) {
+  if (state.mapProvider === 'google' && state.map) {
+    if (!state.timeInfoWindow) state.timeInfoWindow = new google.maps.InfoWindow();
+    state.timeInfoWindow.setPosition({ lat, lng: lon });
+    state.timeInfoWindow.setContent(html);
+    state.timeInfoWindow.open(state.map);
+  } else if (state.leafletMap) {
+    L.popup().setLatLng([lat, lon]).setContent(html).openOn(state.leafletMap);
+  }
+}
+
+function mapAddPolyline(path, { color = '#000', opacity = 1, weight = 4, clickable = false, zIndex = 10, onClick = null } = {}) {
+  if (state.mapProvider === 'google' && state.map) {
+    const poly = new google.maps.Polyline({
+      path,
+      geodesic: true,
+      strokeColor: color,
+      strokeOpacity: opacity,
+      strokeWeight: weight,
+      clickable,
+      zIndex,
+      map: state.map,
+    });
+    if (clickable && onClick) {
+      poly.addListener('click', (e) => {
+        if (e && e.latLng) onClick(e.latLng.lat(), e.latLng.lng());
+      });
+    }
+    return { remove: () => poly.setMap(null) };
+  }
+  const latLngs = path.map(p => [p.lat, p.lng]);
+  const poly = L.polyline(latLngs, { color, opacity, weight, interactive: clickable }).addTo(state.leafletMap);
+  if (clickable && onClick) {
+    poly.on('click', (e) => {
+      if (e && e.latlng) onClick(e.latlng.lat, e.latlng.lng);
+    });
+  }
+  return { remove: () => poly.remove() };
+}
+
+function mapAddCircleMarker(lat, lon, { radius = 5, fillColor = '#fff', fillOpacity = 1, strokeColor = '#000', strokeWeight = 2, title = '', zIndex = 50, popupHtml = '' } = {}) {
+  if (state.mapProvider === 'google' && state.map) {
+    const m = new google.maps.Marker({
+      position: { lat, lng: lon },
+      map: state.map,
+      title,
+      zIndex,
+      icon: {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: radius,
+        fillColor,
+        fillOpacity,
+        strokeColor,
+        strokeWeight,
+      },
+    });
+    if (popupHtml) m.addListener('click', () => mapShowPopup(lat, lon, popupHtml));
+    return { remove: () => m.setMap(null) };
+  }
+  const m = L.circleMarker([lat, lon], {
+    radius,
+    fillColor,
+    fillOpacity,
+    color: strokeColor,
+    weight: strokeWeight,
+    pane: 'markerPane',
+  }).addTo(state.leafletMap);
+  if (title) m.bindTooltip(title);
+  if (popupHtml) m.bindPopup(popupHtml);
+  return { remove: () => m.remove() };
+}
+
+function mapAddTickMarker(lat, lon, rotation) {
+  if (state.mapProvider === 'google' && state.map) {
+    const tick = new google.maps.Marker({
+      position: { lat, lng: lon },
+      map: state.map,
+      clickable: false,
+      zIndex: 45,
+      icon: {
+        path: 'M -5,0 L 5,0',
+        strokeColor: '#0f172a',
+        strokeWeight: 2.5,
+        strokeOpacity: 0.95,
+        rotation,
+        scale: 1,
+      },
+    });
+    return { remove: () => tick.setMap(null) };
+  }
+  const icon = L.divIcon({
+    className: '',
+    html: `<div style="width:10px;height:2.5px;background:#0f172a;transform:rotate(${rotation}deg);"></div>`,
+    iconSize: [10, 3],
+    iconAnchor: [5, 1.5],
+  });
+  const m = L.marker([lat, lon], { icon, interactive: false, zIndexOffset: 45 }).addTo(state.leafletMap);
+  return { remove: () => m.remove() };
+}
+
+function mapAddSvgMarker(lat, lon, { iconUrl, width, height, anchorX, anchorY, title = '', zIndex = 100, visible = true, popupHtml = '' } = {}) {
+  if (state.mapProvider === 'google' && state.map) {
+    const m = new google.maps.Marker({
+      position: { lat, lng: lon },
+      map: state.map,
+      visible,
+      title,
+      zIndex,
+      icon: {
+        url: iconUrl,
+        scaledSize: new google.maps.Size(width, height),
+        anchor: new google.maps.Point(anchorX, anchorY),
+      },
+    });
+    if (popupHtml) {
+      const iw = new google.maps.InfoWindow({ content: popupHtml });
+      m.addListener('click', () => iw.open(state.map, m));
+    }
+    return {
+      remove: () => m.setMap(null),
+      setVisible: (v) => m.setVisible(v),
+    };
+  }
+  const icon = L.icon({
+    iconUrl,
+    iconSize: [width, height],
+    iconAnchor: [anchorX, anchorY],
+    popupAnchor: [0, -anchorY + 4],
+  });
+  const m = L.marker([lat, lon], { icon, title, zIndexOffset: zIndex });
+  if (popupHtml) m.bindPopup(popupHtml);
+  if (visible) m.addTo(state.leafletMap);
+  return {
+    remove: () => m.remove(),
+    setVisible: (v) => {
+      if (v) m.addTo(state.leafletMap);
+      else m.remove();
+    },
+  };
+}
+
+function mapFitBounds(points) {
+  if (!points || points.length === 0) return;
+  if (state.mapProvider === 'google' && state.map) {
+    const bounds = new google.maps.LatLngBounds();
+    points.forEach(pt => bounds.extend({ lat: pt.lat, lng: pt.lon }));
+    state.map.fitBounds(bounds, 50);
+  } else if (state.leafletMap) {
+    const bounds = L.latLngBounds(points.map(pt => [pt.lat, pt.lon]));
+    state.leafletMap.fitBounds(bounds, { padding: [50, 50] });
+  }
+}
+
+function mapSetView(lat, lon, zoom) {
+  if (state.mapProvider === 'google' && state.map) {
+    state.map.setCenter({ lat, lng: lon });
+    state.map.setZoom(zoom);
+  } else if (state.leafletMap) {
+    state.leafletMap.setView([lat, lon], zoom);
+  }
+}
+
+function mapPanTo(lat, lon) {
+  if (state.mapProvider === 'google' && state.map) {
+    state.map.panTo({ lat, lng: lon });
+  } else if (state.leafletMap) {
+    state.leafletMap.panTo([lat, lon]);
+  }
+}
+
+// ============================================================
+// RENDU TRACE
+// ============================================================
+function interpolateTraceAtKm(trace, km) {
+  let idx = 1;
+  while (idx < trace.length - 1 && trace[idx].cum < km) idx++;
+  const p1 = trace[idx - 1];
+  const p2 = trace[idx];
+  const segLen = p2.cum - p1.cum;
+  const ratio = segLen > 0 ? Math.max(0, Math.min(1, (km - p1.cum) / segLen)) : 0;
+  return {
+    lat: p1.lat + (p2.lat - p1.lat) * ratio,
+    lon: p1.lon + (p2.lon - p1.lon) * ratio,
+    cum: km,
+    brg: bearing(p1.lat, p1.lon, p2.lat, p2.lon),
+  };
+}
+
+function findClosestTraceProgress(trace, lat, lon) {
+  const cosLat = Math.cos(lat * Math.PI / 180);
+  let bestDist2 = Infinity;
+  let best = { lat: trace[0].lat, lon: trace[0].lon, cum: trace[0].cum };
+
+  for (let i = 1; i < trace.length; i++) {
+    const p1 = trace[i - 1];
+    const p2 = trace[i];
+    const dx = (p2.lon - p1.lon) * cosLat;
+    const dy = p2.lat - p1.lat;
+    const len2 = dx * dx + dy * dy;
+    let t = 0;
+    if (len2 > 0) {
+      t = ((lon - p1.lon) * cosLat * dx + (lat - p1.lat) * dy) / len2;
+      t = Math.max(0, Math.min(1, t));
+    }
+    const projLat = p1.lat + (p2.lat - p1.lat) * t;
+    const projLon = p1.lon + (p2.lon - p1.lon) * t;
+    const ex = (lon - projLon) * cosLat;
+    const ey = lat - projLat;
+    const d2 = ex * ex + ey * ey;
+    if (d2 < bestDist2) {
+      bestDist2 = d2;
+      best = {
+        lat: projLat,
+        lon: projLon,
+        cum: p1.cum + (p2.cum - p1.cum) * t,
+      };
+    }
+  }
+  return best;
+}
+
+function renderTrace() {
+  state.tracePolylines.forEach(p => p.remove());
+  state.tracePolylines = [];
+  state.kmTickMarkers.forEach(m => m.remove());
+  state.kmTickMarkers = [];
+  state.timeMarkers.forEach(m => m.remove());
+  state.timeMarkers = [];
+  if (state.timeInfoWindow) state.timeInfoWindow.close();
+  if (state.startMarker) state.startMarker.remove();
+  if (state.endMarker) state.endMarker.remove();
+  state.startMarker = null;
+  state.endMarker = null;
+
+  if (!state.trace || !state.trace.points || state.trace.points.length < 2) return;
+
+  const trace = state.trace.points;
+  const speed = state.settings?.speed || 18;
+  let departure = state.settings?.departureTime ? new Date(state.settings.departureTime) : new Date();
+  if (isNaN(departure.getTime())) departure = new Date();
+
+  const KM_BAND = 5;
+  const densePoints = [trace[0]];
+  for (let i = 1; i < trace.length; i++) {
+    const prev = trace[i - 1];
+    const curr = trace[i];
+    let nextBoundary = (Math.floor(prev.cum / KM_BAND) + 1) * KM_BAND;
+    while (nextBoundary < curr.cum - 1e-6) {
+      const segLen = curr.cum - prev.cum;
+      const ratio = segLen > 0 ? (nextBoundary - prev.cum) / segLen : 0;
+      densePoints.push({
+        lat: prev.lat + (curr.lat - prev.lat) * ratio,
+        lon: prev.lon + (curr.lon - prev.lon) * ratio,
+        cum: nextBoundary,
+      });
+      nextBoundary += KM_BAND;
+    }
+    densePoints.push(curr);
+  }
+
+  const segments = [];
+  let current = [];
+  let currentKey = null;
+
+  for (let i = 0; i < densePoints.length; i++) {
+    const pt = densePoints[i];
+    const passingTime = new Date(departure.getTime() + (pt.cum / speed) * 3600000);
+    const isDay = isDaytime(pt.lat, pt.lon, passingTime);
+    const band = Math.floor((pt.cum + 1e-6) / KM_BAND) % 2;
+    const key = `${isDay ? 1 : 0}-${band}`;
+    if (currentKey === null) {
+      currentKey = key;
+      current.push({ lat: pt.lat, lng: pt.lon });
+    } else if (key === currentKey) {
+      current.push({ lat: pt.lat, lng: pt.lon });
+    } else {
+      current.push({ lat: pt.lat, lng: pt.lon });
+      const [dayFlag, bandFlag] = currentKey.split('-');
+      segments.push({ path: current, isDay: dayFlag === '1', alt: bandFlag === '1' });
+      current = [{ lat: pt.lat, lng: pt.lon }];
+      currentKey = key;
+    }
+  }
+  if (current.length > 0 && currentKey !== null) {
+    const [dayFlag, bandFlag] = currentKey.split('-');
+    segments.push({ path: current, isDay: dayFlag === '1', alt: bandFlag === '1' });
+  }
+
+  segments.forEach(seg => {
+    const color = seg.isDay
+      ? (seg.alt ? '#FACC15' : '#EA580C')
+      : (seg.alt ? '#38BDF8' : '#1E3A8A');
+    const polyline = mapAddPolyline(seg.path, {
+      color,
+      opacity: 0.95,
+      weight: seg.isDay ? 5 : 4.5,
+      clickable: false,
+    });
+    state.tracePolylines.push(polyline);
+  });
+
+  const totalDist = trace[trace.length - 1].cum;
+
+  // Polyligne invisible plus large pour capter facilement le clic (souris et tactile)
+  const hitPolyline = mapAddPolyline(
+    trace.map(pt => ({ lat: pt.lat, lng: pt.lon })),
+    {
+      color: '#000',
+      opacity: 0,
+      weight: 18,
+      clickable: true,
+      zIndex: 40,
+      onClick: (clickLat, clickLng) => {
+        const closest = findClosestTraceProgress(trace, clickLat, clickLng);
+        const hours = closest.cum / speed;
+        const totalMin = Math.round(hours * 60);
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        const elapsedStr = h > 0 ? (m > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`) : `${m} min`;
+        const passingTime = new Date(departure.getTime() + hours * 3600000);
+        const clockStr = passingTime.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const remainingKm = Math.max(0, totalDist - closest.cum);
+
+        mapShowPopup(
+          closest.lat,
+          closest.lon,
+          `<div style="font-size:12px;line-height:1.5;padding:2px 4px;color:#1e293b;">
+            <b>🕒 ${t('etaLabel')} ${clockStr}</b> (+${elapsedStr})<br>
+            📏 <b>${closest.cum.toFixed(1)} km</b> · ${t('leftLabel')} ${remainingKm.toFixed(1)} km
+          </div>`
+        );
+      },
+    }
+  );
+  state.tracePolylines.push(hitPolyline);
+
+  // Traits noirs perpendiculaires aux bornes 5 km
+  for (let km = KM_BAND; km < totalDist - 0.1; km += KM_BAND) {
+    const pos = interpolateTraceAtKm(trace, km);
+    state.kmTickMarkers.push(mapAddTickMarker(pos.lat, pos.lon, pos.brg));
+  }
+
+  // 1 point discret toutes les heures pleines
+  for (let tHour = 1; tHour * speed < totalDist; tHour++) {
+    const km = tHour * speed;
+    const pos = interpolateTraceAtKm(trace, km);
+    const passingTime = new Date(departure.getTime() + tHour * 3600000);
+    const clockStr = passingTime.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+    const marker = mapAddCircleMarker(pos.lat, pos.lon, {
+      radius: 4.5,
+      fillColor: '#ffffff',
+      fillOpacity: 1,
+      strokeColor: '#0f172a',
+      strokeWeight: 2,
+      title: `+${tHour}h (${clockStr}) — ${km.toFixed(1)} km`,
+      zIndex: 60,
+      popupHtml: `<div style="font-size:12px;line-height:1.5;padding:2px 4px;color:#1e293b;">
+        <b>🕒 +${tHour}h</b> (${clockStr})<br>
+        📏 ${km.toFixed(1)} km
+      </div>`,
+    });
+    state.timeMarkers.push(marker);
+  }
+
+  const start = trace[0];
+  state.startMarker = mapAddCircleMarker(start.lat, start.lon, {
+    radius: 7, fillColor: '#10B981', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, title: t('startLabel'),
+  });
+
+  const end = trace[trace.length - 1];
+  state.endMarker = mapAddCircleMarker(end.lat, end.lon, {
+    radius: 7, fillColor: '#1e293b', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, title: t('finishLabel'),
+  });
+
+  mapFitBounds(trace);
+}
+
+// ============================================================
+// RENDU MÉTÉO
+// ============================================================
+function renderWeather() {
+  state.weatherMarkers.forEach(m => m.remove());
+  state.weatherMarkers = [];
+  if (!state.weather || !state.weather.points) return;
+
+  const baseDeparture = state.settings?.departureTime ? new Date(state.settings.departureTime) : null;
+
+  state.weather.points.forEach(pt => {
+    const info = getWeatherInfo(pt.code);
+    const temp = Math.round(pt.temp);
+    const windSpeed = Math.round(pt.windSpeed || 0);
+    const windArrowAngle = ((pt.windDir || 0) + 180) % 360;
+
+    let passDate = pt.passingTime ? new Date(pt.passingTime) : null;
+    if ((!passDate || isNaN(passDate.getTime())) && baseDeparture && !isNaN(baseDeparture.getTime())) {
+      passDate = new Date(baseDeparture.getTime() + (pt.hours || 0) * 3600000);
+    }
+    const passTimeStr = passDate && !isNaN(passDate.getTime())
+      ? passDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      : `+${pt.hours.toFixed(1)}h`;
+
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="108" height="46" viewBox="0 0 108 46">
+        <rect x="1" y="1" width="106" height="44" rx="7" fill="#1e293b" stroke="#10b981" stroke-width="2"/>
+        <text x="8" y="18" fill="#f1f5f9" font-size="12" font-weight="bold" font-family="sans-serif">${info.icon} ${temp}°</text>
+        <g transform="translate(90, 14) rotate(${windArrowAngle})">
+          <path d="M0,-6 L4,5 L0,2 L-4,5 Z" fill="#38bdf8"/>
+        </g>
+        <text x="8" y="36" fill="#94a3b8" font-size="10" font-weight="600" font-family="sans-serif">🕒 ${passTimeStr}</text>
+        <text x="100" y="36" text-anchor="end" fill="#38bdf8" font-size="10" font-weight="600" font-family="sans-serif">${windSpeed} km/h</text>
+      </svg>`;
+    const iconUrl = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+
+    const marker = mapAddSvgMarker(pt.lat, pt.lon, {
+      iconUrl,
+      width: 108,
+      height: 46,
+      anchorX: 54,
+      anchorY: 46,
+      zIndex: 100,
+      popupHtml: `
+        <div style="font-size:12px;line-height:1.5;padding:4px;color:#1e293b;min-width:190px;">
+          <b style="color:#059669;font-size:13px;">${t('stageLabel', { km: pt.km })}</b>
+          <div>🕒 <b>${t('passLabel')}</b> ${passTimeStr} (+${pt.hours.toFixed(1)} h)</div>
+          <div>⛰️ <b>${t('altLabel')}</b> ${Math.round(pt.ele)} m</div>
+          <div>🌡️ <b>${t('tempLabel')}</b> ${temp}°C</div>
+          <div>${info.icon} <b>${info.desc}</b></div>
+          <div>💨 <b>${t('windLabel')}</b> ${windSpeed} km/h (${Math.round(pt.windDir)}°)</div>
+          <div>🌧️ <b>${t('precipLabel')}</b> ${pt.precip.toFixed(1)} mm/h</div>
+          <div>☁️ <b>${t('cloudsLabel')}</b> ${Math.round(pt.cloudCover)}%</div>
+          <div style="margin-top:4px;padding-top:4px;border-top:1px solid #e2e8f0;font-weight:600;">
+            ➡️ ${t('headwindLabel')} ${pt.headwind.toFixed(1)} km/h<br>
+            ↕️ ${t('crosswindLabel')} ${pt.crosswind.toFixed(1)} km/h
+          </div>
+        </div>`,
+    });
+    state.weatherMarkers.push(marker);
+  });
+}
+
+// ============================================================
+// RENDU POSITION
+// ============================================================
+function renderPosition() {
+  if (state.positionMarker) state.positionMarker.remove();
+  state.positionMarker = null;
+  if (!state.position || !state.position.lat || !state.position.lon) return;
+
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+      <circle cx="14" cy="14" r="12" fill="#EF4444" opacity="0.25">
+        <animate attributeName="r" values="8;13;8" dur="2s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.5;0;0.5" dur="2s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="14" cy="14" r="7" fill="#EF4444" stroke="#fff" stroke-width="2.5"/>
+    </svg>`;
+  const iconUrl = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+
+  const timeStr = new Date(state.position.timestamp).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  state.positionMarker = mapAddSvgMarker(state.position.lat, state.position.lon, {
+    iconUrl,
+    width: 28,
+    height: 28,
+    anchorX: 14,
+    anchorY: 14,
+    zIndex: 200,
+    popupHtml: `<div style="font-size:12px;padding:4px;color:#1e293b;">
+      <b style="color:#dc2626;">${t('posTitle')}</b><br>${timeStr}<br>
+      <span style="color:#64748b;">${timeAgo(state.position.timestamp)}</span></div>`,
+  });
+  updateStats();
+}
+
+function renderHistory() {
+  state.historyMarkers.forEach(m => m.remove());
+  state.historyMarkers = [];
+  if (!state.history || !Array.isArray(state.history.points)) return;
+
+  state.history.points.forEach(pt => {
+    const d = new Date(pt.timestamp);
+    const timeStr = !isNaN(d.getTime())
+      ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      : '';
+
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="28" viewBox="0 0 48 28">
+        <rect x="1" y="1" width="46" height="19" rx="5" fill="#0f172a" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="24" y="14" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="bold" font-family="sans-serif">${timeStr}</text>
+        <polygon points="20,20 28,20 24,27" fill="#f59e0b"/>
+      </svg>`;
+    const iconUrl = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+
+    const fullTime = !isNaN(d.getTime())
+      ? d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+      : '';
+    const kmInfo = typeof pt.km === 'number' ? ` (km ${pt.km})` : '';
+    const marker = mapAddSvgMarker(pt.lat, pt.lon, {
+      iconUrl,
+      width: 48,
+      height: 28,
+      anchorX: 24,
+      anchorY: 28,
+      zIndex: 150,
+      popupHtml: `<div style="font-size:12px;padding:4px;color:#1e293b;">
+        <b style="color:#d97706;">${t('histTitle')}${kmInfo}</b><br>${fullTime}</div>`,
+    });
+    state.historyMarkers.push(marker);
+  });
+}
+
+// ============================================================
+// STATS
+// ============================================================
+function drawElevationProfile() {
+  const canvas = document.getElementById('elev-canvas');
+  if (!canvas || !state.trace || !state.trace.points || state.trace.points.length < 2) return;
+  const pts = state.trace.points;
+  const w = canvas.clientWidth || 240;
+  const h = 68;
+  canvas.width = w * (window.devicePixelRatio || 1);
+  canvas.height = h * (window.devicePixelRatio || 1);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+
+  const totalDist = pts[pts.length - 1].cum || 1;
+  let minEle = Infinity, maxEle = -Infinity;
+  for (const p of pts) {
+    if (p.ele < minEle) minEle = p.ele;
+    if (p.ele > maxEle) maxEle = p.ele;
+  }
+  const span = Math.max(20, maxEle - minEle);
+  const padY = 8;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const x = (p.cum / totalDist) * w;
+    const y = h - padY - ((p.ele - minEle) / span) * (h - padY * 2);
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
+  ctx.fill();
+
+  if (state.position && state.position.lat && state.position.lon) {
+    const closest = findClosestTraceProgress(pts, state.position.lat, state.position.lon);
+    const px = (closest.cum / totalDist) * w;
+    ctx.beginPath();
+    ctx.moveTo(px, 0);
+    ctx.lineTo(px, h);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+function updateStats() {
+  const el = document.getElementById('info-stats');
+  if (!el) return;
+  let html = '';
+  const centerBtn = document.getElementById('center-pos-btn');
+  if (centerBtn) centerBtn.classList.toggle('visible', Boolean(state.position && state.position.lat && state.position.lon));
+
+  if (state.trace && state.trace.totalDistance) {
+    const total = state.trace.totalDistance;
+    html += `<div class="stat">📏 ${t('statDist')} : <b>${total.toFixed(1)} km</b></div>`;
+    html += `<div class="stat">⛰️ ${t('statEle')} : <b>${Math.round(state.trace.totalAscent || 0)} m</b><button id="elev-toggle-btn">${t('elevProfileBtn')}</button></div>`;
+    if (state.showElevation) {
+      html += `<canvas id="elev-canvas"></canvas>`;
+    }
+    if (state.position && state.position.lat && state.position.lon && state.trace.points?.length > 1) {
+      const closest = findClosestTraceProgress(state.trace.points, state.position.lat, state.position.lon);
+      const pct = Math.min(100, Math.max(0, Math.round((closest.cum / total) * 100)));
+      const speed = state.settings?.speed || 18;
+      const dep = state.settings?.departureTime ? new Date(state.settings.departureTime) : null;
+      const etaDate = dep && !isNaN(dep.getTime())
+        ? new Date(dep.getTime() + (total / speed) * 3600000)
+        : new Date(Date.now() + ((total - closest.cum) / speed) * 3600000);
+      const etaStr = etaDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      html += `<div class="stat">🏁 <b>${Math.round(closest.cum)} / ${Math.round(total)} km</b> (${pct}%) · ${t('etaShort')}<b>${etaStr}</b>`;
+      html += `<div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div></div>`;
+    }
+  }
+  if (state.position && state.position.timestamp) {
+    html += `<div class="stat">📍 ${t('statLastPos')} : <b>${timeAgo(state.position.timestamp)}</b></div>`;
+  }
+  if (state.weather && state.weather.updatedAt) {
+    html += `<div class="stat">🌤️ ${t('statWeather')} : <b>${timeAgo(state.weather.updatedAt)}</b></div>`;
+  }
+  if (!state.trace) html = `<div class="stat">⚠️ ${t('noTrace')}</div>`;
+  el.innerHTML = html;
+
+  const elevBtn = document.getElementById('elev-toggle-btn');
+  if (elevBtn) {
+    elevBtn.addEventListener('click', () => {
+      state.showElevation = !state.showElevation;
+      updateStats();
+    });
+  }
+  if (state.showElevation) {
+    drawElevationProfile();
+    const canvas = document.getElementById('elev-canvas');
+    if (canvas) {
+      canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const pts = state.trace.points;
+        const targetKm = ratio * (pts[pts.length - 1].cum || 0);
+        const pos = interpolateTraceAtKm(pts, targetKm);
+        const speed = state.settings?.speed || 18;
+        const dep = state.settings?.departureTime ? new Date(state.settings.departureTime) : new Date();
+        const validDep = isNaN(dep.getTime()) ? new Date() : dep;
+        const passTime = new Date(validDep.getTime() + (targetKm / speed) * 3600000);
+        const clockStr = passTime.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        mapPanTo(pos.lat, pos.lon);
+        mapShowPopup(pos.lat, pos.lon, `<div style="font-size:12px;color:#1e293b;"><b>📏 ${targetKm.toFixed(1)} km</b> · 🕒 ${clockStr}</div>`);
+      });
+    }
+  }
+}
+
+// ============================================================
+// PARSING GPX
+// ============================================================
+function parseGpx(text) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(text, 'application/xml');
+  let nodes = doc.getElementsByTagName('trkpt');
+  if (nodes.length === 0) nodes = doc.getElementsByTagName('rtept');
+  if (nodes.length === 0) throw new Error('Aucun point de trace trouvé');
+
+  const points = [];
+  let cum = 0, ascent = 0, prev = null;
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    const lat = parseFloat(n.getAttribute('lat'));
+    const lon = parseFloat(n.getAttribute('lon'));
+    if (!isFinite(lat) || !isFinite(lon)) continue;
+    const eleNode = n.getElementsByTagName('ele')[0];
+    const ele = eleNode ? parseFloat(eleNode.textContent) : 0;
+    if (prev) {
+      cum += haversine(prev.lat, prev.lon, lat, lon);
+      const dEle = ele - prev.ele;
+      if (dEle > 0) ascent += dEle;
+    }
+    points.push({ lat, lon, ele, cum });
+    prev = { lat, lon, ele };
+  }
+
+  const maxPts = 900;
+  let compressed = points;
+  if (points.length > maxPts) {
+    const step = Math.ceil(points.length / maxPts);
+    compressed = [];
+    for (let i = 0; i < points.length; i += step) compressed.push(points[i]);
+    if (compressed[compressed.length - 1] !== points[points.length - 1]) compressed.push(points[points.length - 1]);
+  }
+
+  return {
+    points: compressed,
+    totalDistance: compressed[compressed.length - 1].cum,
+    totalAscent: ascent,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function findClosestTracePoint(lat, lon) {
+  if (!state.trace || !state.trace.points || state.trace.points.length === 0) return null;
+  let best = state.trace.points[0];
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < state.trace.points.length; i++) {
+    const pt = state.trace.points[i];
+    const d = haversine(lat, lon, pt.lat, pt.lon);
+    if (d < bestDist) {
+      bestDist = d;
+      best = pt;
+      bestIdx = i;
+    }
+  }
+  return { point: best, index: bestIdx, distanceKm: bestDist };
+}
+
+// ============================================================
+// MÉTÉO — CALCUL
+// ============================================================
+async function refreshWeather(options = {}) {
+  if (!state.trace || !state.trace.points || state.trace.points.length < 2) {
+    toast('Aucune trace chargée', 'error'); return;
+  }
+  const speed = state.settings?.speed || 18;
+  const intervalKm = state.settings?.intervalKm || 50;
+  const startKm = typeof options.startKm === 'number' ? options.startKm : 0;
+
+  let startTime = options.startTime ? new Date(options.startTime) : null;
+  if (!startTime || isNaN(startTime.getTime())) {
+    const departureStr = state.settings?.departureTime;
+    if (!departureStr) { toast('Heure de départ manquante', 'error'); return; }
+    startTime = new Date(departureStr);
+    if (isNaN(startTime.getTime())) { toast('Heure de départ invalide', 'error'); return; }
+  }
+
+  toast('🌤️ Calcul de la météo...', 'info');
+
+  try {
+    const trace = state.trace.points;
+    const totalDist = trace[trace.length - 1].cum;
+
+    const samples = [];
+    for (let d = startKm; d <= totalDist; d += intervalKm) samples.push(d);
+    if (samples.length === 0 || samples[samples.length - 1] < totalDist) samples.push(totalDist);
+
+    const enriched = samples.map(km => {
+      let idx = 0;
+      for (let i = 1; i < trace.length; i++) if (trace[i].cum >= km) { idx = i; break; }
+      const p1 = trace[Math.max(0, idx - 1)];
+      const p2 = trace[idx];
+      const segLen = p2.cum - p1.cum;
+      const ratio = segLen > 0 ? (km - p1.cum) / segLen : 0;
+      const lat = p1.lat + (p2.lat - p1.lat) * ratio;
+      const lon = p1.lon + (p2.lon - p1.lon) * ratio;
+      const ele = p1.ele + (p2.ele - p1.ele) * ratio;
+      const next = trace[Math.min(idx + 1, trace.length - 1)];
+      const brg = bearing(lat, lon, next.lat, next.lon);
+      const hours = (km - startKm) / speed;
+      const targetTime = new Date(startTime.getTime() + hours * 3600000);
+      return { km, lat, lon, ele, brg, hours, targetTime };
+    });
+
+    const lats = enriched.map(p => p.lat.toFixed(5)).join(',');
+    const lons = enriched.map(p => p.lon.toFixed(5)).join(',');
+    const startDate = formatDateLocal(startTime);
+    const endDate = formatDateLocal(new Date(startTime.getTime() + ((totalDist - startKm) / speed) * 3600000));
+
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,weather_code&start_date=${startDate}&end_date=${endDate}&timezone=Europe/Paris`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
+    const data = await res.json();
+    const dataArray = Array.isArray(data) ? data : [data];
+
+    const startHour = startTime.getHours() + startTime.getMinutes() / 60;
+
+    const weatherPoints = enriched.map((pt, idx) => {
+      const loc = dataArray[idx];
+      if (!loc || !loc.hourly) return null;
+      const hourIdx = Math.round(startHour + pt.hours);
+      const temp = loc.hourly.temperature_2m?.[hourIdx] ?? 15;
+      const windSpeed = loc.hourly.wind_speed_10m?.[hourIdx] ?? 0;
+      const windDir = loc.hourly.wind_direction_10m?.[hourIdx] ?? 0;
+      const precip = loc.hourly.precipitation?.[hourIdx] ?? 0;
+      const cloudCover = loc.hourly.cloud_cover?.[hourIdx] ?? 0;
+      const code = loc.hourly.weather_code?.[hourIdx] ?? 0;
+      const angle = (windDir - pt.brg) * Math.PI / 180;
+      const headwind = windSpeed * Math.cos(angle);
+      const crosswind = windSpeed * Math.sin(angle);
+      return {
+        km: Math.round(pt.km), lat: pt.lat, lon: pt.lon, ele: Math.round(pt.ele),
+        brg: Math.round(pt.brg), hours: pt.hours,
+        passingTime: pt.targetTime.toISOString(),
+        temp: Math.round(temp * 10) / 10,
+        windSpeed: Math.round(windSpeed * 10) / 10,
+        windDir: Math.round(windDir),
+        precip: Math.round(precip * 10) / 10,
+        cloudCover: Math.round(cloudCover), code,
+        headwind: Math.round(headwind * 10) / 10,
+        crosswind: Math.round(crosswind * 10) / 10,
+      };
+    }).filter(Boolean);
+
+    const payload = { points: weatherPoints, updatedAt: new Date().toISOString() };
+    await writeBasket('weather', payload);
+    state.weather = payload;
+    renderTrace();
+    renderWeather();
+    updateStats();
+    toast(`✅ Météo mise à jour (${weatherPoints.length} points)`, 'success');
+  } catch (e) {
+    console.error(e);
+    toast(`❌ Erreur météo : ${e.message}`, 'error');
+  }
+}
+
+// ============================================================
+// POSITION — PARTAGE
+// ============================================================
+function sharePosition() {
+  if (!navigator.geolocation) { toast('Géolocalisation non supportée', 'error'); return; }
+  toast('🛰️ Recherche de position...', 'info');
+
+  const tryGeo = (highAccuracy) => new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: highAccuracy, timeout: 12000, maximumAge: 60000,
+    });
+  });
+
+  (async () => {
+    let pos;
+    try { pos = await tryGeo(true); }
+    catch (e) {
+      try { pos = await tryGeo(false); }
+      catch (e2) { toast(`❌ Géolocalisation échouée : ${e2.message}`, 'error'); return; }
+    }
+    const { latitude, longitude, accuracy } = pos.coords;
+    const now = new Date();
+    const payload = { lat: latitude, lon: longitude, accuracy: Math.round(accuracy), timestamp: now.toISOString() };
+    try {
+      await writeBasket('position', payload);
+      state.position = payload;
+      renderPosition();
+      mapPanTo(latitude, longitude);
+
+      const closest = findClosestTracePoint(latitude, longitude);
+      const historyPoints = Array.isArray(state.history?.points) ? [...state.history.points] : [];
+      historyPoints.push({
+        lat: latitude,
+        lon: longitude,
+        timestamp: now.toISOString(),
+        km: closest ? Math.round(closest.point.cum) : null,
+      });
+      state.history = { points: historyPoints };
+      await writeBasket('history', state.history);
+      renderHistory();
+
+      if (closest) {
+        const speed = state.settings?.speed || 18;
+        const startKm = closest.point.cum;
+        const effectiveDeparture = new Date(now.getTime() - (startKm / speed) * 3600000);
+        const pad = n => String(n).padStart(2, '0');
+        const depLocal = `${effectiveDeparture.getFullYear()}-${pad(effectiveDeparture.getMonth()+1)}-${pad(effectiveDeparture.getDate())}T${pad(effectiveDeparture.getHours())}:${pad(effectiveDeparture.getMinutes())}`;
+        state.settings = { ...(state.settings || { speed: 18, intervalKm: 50 }), departureTime: depLocal };
+        await writeBasket('settings', state.settings);
+        await refreshWeather({ startKm, startTime: now });
+        toast(`📍 Position partagée (km ${Math.round(startKm)}) et météo recalculée`, 'success');
+      } else {
+        toast(`📍 Position partagée (±${Math.round(accuracy)}m)`, 'success');
+      }
+    } catch (e) {
+      toast(`❌ Échec envoi : ${e.message}`, 'error');
+    }
+  })();
+}
+
+async function requestWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    state.wakeLock = await navigator.wakeLock.request('screen');
+  } catch (e) {
+    console.warn('WakeLock indisponible:', e);
+  }
+}
+
+function releaseWakeLock() {
+  if (state.wakeLock) {
+    state.wakeLock.release().catch(() => {});
+    state.wakeLock = null;
+  }
+}
+
+function toggleAutoTrack() {
+  const btn = document.getElementById('auto-track-btn');
+  const statusEl = document.getElementById('admin-status');
+  if (state.autoTrackTimer) {
+    clearInterval(state.autoTrackTimer);
+    state.autoTrackTimer = null;
+    releaseWakeLock();
+    if (btn) {
+      btn.textContent = t('btnStart');
+      btn.className = 'primary';
+    }
+    if (statusEl) statusEl.textContent = state.trace ? t('pointsLoaded', { n: state.trace.points.length }) : t('noTraceShort');
+    toast(t('autoStopped'), 'info');
+  } else {
+    sharePosition();
+    requestWakeLock();
+    state.autoTrackTimer = setInterval(sharePosition, 30 * 60 * 1000);
+    if (btn) {
+      btn.textContent = t('btnStop');
+      btn.className = 'danger';
+    }
+    if (statusEl) {
+      const nextTime = new Date(Date.now() + 30 * 60 * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      statusEl.textContent = t('autoNext', { time: nextTime });
+    }
+    toast(t('autoStarted'), 'success');
+  }
+}
+
+function getPoiMeta(tags = {}) {
+  if (tags.amenity === 'drinking_water') return { icon: '💧', label: t('poiWater'), color: '#0ea5e9' };
+  if (tags.amenity === 'toilets') return { icon: '🚻', label: t('poiToilets'), color: '#06b6d4' };
+  if (tags.landuse === 'cemetery') return { icon: '🪦', label: t('poiCemetery'), color: '#a855f7' };
+  if (tags.shop === 'bakery') return { icon: '🥐', label: t('poiBakery'), color: '#f59e0b' };
+  if (tags.shop === 'supermarket' || tags.shop === 'convenience') return { icon: '🛒', label: t('poiSupermarket'), color: '#22c55e' };
+  if (tags.amenity === 'fuel') return { icon: '⛽', label: t('poiFuel'), color: '#f43f5e' };
+  return { icon: '📍', label: t('poiDefault'), color: '#64748b' };
+}
+
+function clearPois() {
+  state.poiMarkers.forEach(item => (item.marker ? item.marker.remove() : item.remove()));
+  state.poiMarkers = [];
+}
+
+function isPoiVisibleForFilter(isWater) {
+  const mode = document.getElementById('poi-filter')?.value || 'all';
+  if (mode === 'none') return false;
+  if (mode === 'water') return isWater;
+  return true;
+}
+
+function applyPoiFilter() {
+  state.poiMarkers.forEach(({ marker, isWater }) => {
+    marker.setVisible(isPoiVisibleForFilter(isWater));
+  });
+}
+
+function renderPois(elements) {
+  clearPois();
+  if (!Array.isArray(elements) || elements.length === 0) return;
+
+  const speed = state.settings?.speed || 18;
+  const departure = state.settings?.departureTime ? new Date(state.settings.departureTime) : null;
+  const hasValidDep = departure && !isNaN(departure.getTime());
+
+  const seen = new Set();
+  elements.forEach(el => {
+    const key = `${el.type}/${el.id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+
+    const lat = el.lat ?? el.center?.lat;
+    const lon = el.lon ?? el.center?.lon;
+    if (!isFinite(lat) || !isFinite(lon)) return;
+
+    const closest = findClosestTracePoint(lat, lon);
+    if (closest && closest.distanceKm > 2.05) return;
+
+    const tags = el.tags || {};
+    const meta = getPoiMeta(tags);
+
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+        <circle cx="11" cy="11" r="10" fill="${meta.color}" fill-opacity="0.92" stroke="#ffffff" stroke-width="1.5"/>
+        <text x="11" y="15" text-anchor="middle" font-size="11" font-family="sans-serif">${meta.icon}</text>
+      </svg>`;
+    const iconUrl = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+
+    let passHtml = '';
+    if (closest) {
+      const kmStr = `km ${Math.round(closest.point.cum)} (${closest.distanceKm.toFixed(1)} km ${t('poiFromTrace')})`;
+      let timeStr = '';
+      if (hasValidDep) {
+        const passDate = new Date(departure.getTime() + (closest.point.cum / speed) * 3600000);
+        timeStr = ` — ~${passDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+      }
+      passHtml = `<div>📍 ${kmStr}${timeStr}</div>`;
+    }
+    const hoursHtml = tags.opening_hours
+      ? `<div>🕒 <b>${t('poiHours')}</b> ${tags.opening_hours}</div>`
+      : `<div style="color:#64748b;">🕒 ${t('poiNoHours')}</div>`;
+    const title = tags.name ? `${meta.icon} ${tags.name}` : `${meta.icon} ${meta.label}`;
+
+    const isWater = tags.amenity === 'drinking_water' || tags.landuse === 'cemetery';
+    const marker = mapAddSvgMarker(lat, lon, {
+      iconUrl,
+      width: 22,
+      height: 22,
+      anchorX: 11,
+      anchorY: 11,
+      visible: isPoiVisibleForFilter(isWater),
+      title,
+      zIndex: 120,
+      popupHtml: `<div style="font-size:12px;line-height:1.5;padding:4px;color:#1e293b;max-width:240px;">
+        <b style="color:${meta.color};">${title}</b>
+        <div style="color:#475569;">${meta.label}</div>
+        ${passHtml}
+        ${hoursHtml}
+      </div>`,
+    });
+    state.poiMarkers.push({ marker, isWater });
+  });
+}
+
+async function fetchOverpassChunk(query) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 50000);
+    try {
+      const res = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: controller.signal,
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        if ((res.status === 502 || res.status === 504 || res.status === 429) && attempt === 0) {
+          await new Promise(r => setTimeout(r, 1500));
+          continue;
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      try {
+        return JSON.parse(text);
+      } catch {
+        const m = text.match(/<remark>([\s\S]*?)<\/remark>/i);
+        throw new Error(m ? m[1].trim() : 'Réponse non-JSON d\'Overpass');
+      }
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('Timeout Overpass (>50s)');
+      if (attempt === 1) throw e;
+      await new Promise(r => setTimeout(r, 1500));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
+function compactPois(elements) {
+  const seen = new Set();
+  const out = [];
+  for (const el of elements) {
+    const key = `${el.type}/${el.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const lat = el.lat ?? el.center?.lat;
+    const lon = el.lon ?? el.center?.lon;
+    if (!isFinite(lat) || !isFinite(lon)) continue;
+    const closest = findClosestTracePoint(lat, lon);
+    if (closest && closest.distanceKm > 2.05) continue;
+    const t = el.tags || {};
+    const tags = {};
+    for (const k of ['amenity', 'landuse', 'shop', 'name', 'opening_hours']) {
+      if (t[k]) tags[k] = t[k];
+    }
+    out.push({ type: el.type, id: el.id, lat, lon, tags });
+  }
+  return out;
+}
+
+async function searchOverpassPois() {
+  if (!IS_ADMIN) return;
+  if (!state.trace || !state.trace.points || state.trace.points.length < 2) {
+    toast('Aucune trace chargée', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('search-poi-btn');
+  const statusEl = document.getElementById('admin-status');
+  if (btn) btn.disabled = true;
+  clearPois();
+
+  try {
+    const pts = state.trace.points;
+    const chunks = [];
+    let currentChunk = [pts[0]];
+    let chunkStartCum = pts[0].cum;
+
+    for (let i = 1; i < pts.length; i++) {
+      currentChunk.push(pts[i]);
+      if (pts[i].cum - chunkStartCum >= 60 || i === pts.length - 1) {
+        chunks.push(currentChunk);
+        currentChunk = [pts[i]];
+        chunkStartCum = pts[i].cum;
+      }
+    }
+
+    const allElements = [];
+    const padLat = 0.022;
+    const padLon = 0.032;
+    let failedChunks = 0;
+    let lastChunkErr = '';
+
+    for (let c = 0; c < chunks.length; c++) {
+      const progressMsg = `🔍 OSM (${c + 1}/${chunks.length}) — ${state.poiMarkers.length} pts`;
+      toast(progressMsg, 'info');
+      if (statusEl) statusEl.textContent = progressMsg;
+
+      const ch = chunks[c];
+      let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+      for (const p of ch) {
+        if (p.lat < minLat) minLat = p.lat;
+        if (p.lat > maxLat) maxLat = p.lat;
+        if (p.lon < minLon) minLon = p.lon;
+        if (p.lon > maxLon) maxLon = p.lon;
+      }
+      const bbox = `${(minLat - padLat).toFixed(4)},${(minLon - padLon).toFixed(4)},${(maxLat + padLat).toFixed(4)},${(maxLon + padLon).toFixed(4)}`;
+      const query = `[out:json][timeout:45];(node["amenity"="drinking_water"](${bbox});node["amenity"="toilets"](${bbox});node["amenity"="fuel"](${bbox});nw["landuse"="cemetery"](${bbox});node["shop"="bakery"](${bbox});nw["shop"="supermarket"](${bbox});node["shop"="convenience"](${bbox}););out center tags;`;
+
+      try {
+        const data = await fetchOverpassChunk(query);
+        if (Array.isArray(data.elements)) {
+          allElements.push(...data.elements);
+          renderPois(allElements);
+        }
+      } catch (err) {
+        failedChunks++;
+        lastChunkErr = err.message;
+        console.warn(`Tronçon OSM ${c + 1}/${chunks.length} échoué:`, err);
+      }
+
+      if (c < chunks.length - 1) {
+        await new Promise(r => setTimeout(r, 350));
+      }
+    }
+
+    if (failedChunks === chunks.length) {
+      const msg = `❌ Erreur Overpass : ${lastChunkErr}`;
+      if (statusEl) statusEl.textContent = msg;
+      toast(msg, 'error');
+    } else if (failedChunks > 0) {
+      const msg = `⚠️ ${state.poiMarkers.length} pts trouvés (${failedChunks} tronçon(s) en erreur : ${lastChunkErr})`;
+      if (statusEl) statusEl.textContent = msg;
+      toast(msg, 'error');
+    } else {
+      const msg = `✅ ${state.poiMarkers.length} points eau & commerces trouvés`;
+      if (statusEl) statusEl.textContent = msg;
+      toast(msg, 'success');
+    }
+
+    if (allElements.length > 0 || failedChunks === 0) {
+      const payload = { elements: compactPois(allElements), updatedAt: new Date().toISOString() };
+      try {
+        await writeBasket('pois', payload);
+        state.pois = payload;
+      } catch (saveErr) {
+        console.warn('Sauvegarde POI échouée:', saveErr);
+      }
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function toLocalDatetimeInput(d) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// ============================================================
+// UPLOAD GPX
+// ============================================================
+async function handleGpxUpload(file) {
+  if (!file) return;
+  toast('📂 Lecture du GPX...', 'info');
+  try {
+    const text = await file.text();
+    const trace = parseGpx(text);
+    trace.fileName = file.name;
+    await writeBasket('trace', trace);
+    state.trace = trace;
+    state.history = { points: [] };
+    await writeBasket('history', state.history);
+    renderHistory();
+    state.pois = { elements: [] };
+    await writeBasket('pois', state.pois);
+    clearPois();
+    const currentLocal = toLocalDatetimeInput(new Date());
+    state.settings = { ...(state.settings || { speed: 18, intervalKm: 50 }), departureTime: currentLocal };
+    await writeBasket('settings', state.settings);
+    const depInput = document.getElementById('departure-input');
+    if (depInput) depInput.value = currentLocal;
+    document.getElementById('gpx-name').textContent = file.name;
+    renderTrace();
+    updateStats();
+    toast(`✅ Trace chargée : ${trace.points.length} points, ${trace.totalDistance.toFixed(1)} km`, 'success');
+  } catch (e) {
+    console.error(e);
+    toast(`❌ Erreur GPX : ${e.message}`, 'error');
+  }
+}
+
+// ============================================================
+// RÉGLAGES
+// ============================================================
+async function saveSettings() {
+  const speed = parseInt(document.getElementById('speed-input').value);
+  const intervalKm = parseInt(document.getElementById('interval-input').value);
+  const departureTime = document.getElementById('departure-input').value;
+  if (!departureTime) { toast('Heure de départ manquante', 'error'); return; }
+  const lang = state.settings?.lang || 'auto';
+  const settings = { speed, intervalKm, departureTime, lang };
+  try {
+    await writeBasket('settings', settings);
+    state.settings = settings;
+    renderTrace();
+    toast(t('savedToast'), 'success');
+  } catch (e) {
+    toast(`❌ Échec sauvegarde : ${e.message}`, 'error');
+  }
+}
+
+// ============================================================
+// TOAST
+// ============================================================
+let toastTimer = null;
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show' + (type === 'error' ? ' error' : '');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, type === 'error' ? 10000 : 4000);
+}
+
+// ============================================================
+// POLLING
+// ============================================================
+async function pollPosition() {
+  const [pos, hist] = await Promise.all([
+    readBasket('position'),
+    readBasket('history'),
+  ]);
+  if (pos && pos.lat && pos.lon) {
+    const changed = !state.position || state.position.timestamp !== pos.timestamp;
+    state.position = pos;
+    if (changed) { renderPosition(); updateStats(); }
+  }
+  if (hist && Array.isArray(hist.points)) {
+    const prevLen = state.history?.points?.length || 0;
+    const prevLast = prevLen > 0 ? state.history.points[prevLen - 1].timestamp : null;
+    const newLen = hist.points.length;
+    const newLast = newLen > 0 ? hist.points[newLen - 1].timestamp : null;
+    if (newLen !== prevLen || newLast !== prevLast) {
+      state.history = hist;
+      renderHistory();
+    }
+  }
+}
+
+async function pollWeather() {
+  const w = await readBasket('weather');
+  if (w && w.points) {
+    const changed = !state.weather || state.weather.updatedAt !== w.updatedAt;
+    state.weather = w;
+    if (changed) { renderWeather(); updateStats(); }
+  }
+}
+
+function startPolling() {
+  state.pollTimers.push(setInterval(pollPosition, 5 * 60 * 1000));
+  state.pollTimers.push(setInterval(pollWeather, 10 * 60 * 1000));
+}
+
+// ============================================================
+// UI ADMIN
+// ============================================================
+function setupAdminUI() {
+  if (!IS_ADMIN) return;
+  document.body.classList.add('is-admin');
+  const adminPanel = document.getElementById('admin-panel');
+  const toggleBtn = document.getElementById('admin-toggle-btn');
+  adminPanel.classList.add('visible');
+  toggleBtn.classList.add('visible');
+
+  toggleBtn.addEventListener('click', () => {
+    const isOpen = document.body.classList.toggle('menu-open');
+    toggleBtn.textContent = isOpen ? '✕' : '...';
+    if (isOpen && window.innerWidth <= 600) {
+      const infoRect = document.getElementById('info-panel').getBoundingClientRect();
+      const top = Math.round(infoRect.bottom + 8);
+      adminPanel.style.top = `${top}px`;
+      adminPanel.style.maxHeight = `calc(100vh - ${top + 12}px)`;
+    } else {
+      adminPanel.style.top = '';
+      adminPanel.style.maxHeight = '';
+    }
+  });
+
+  document.getElementById('speed-input').addEventListener('input', e => {
+    document.getElementById('speed-val').textContent = e.target.value;
+    if (state.settings) state.settings.speed = parseInt(e.target.value);
+  });
+  document.getElementById('speed-input').addEventListener('change', async () => {
+    await saveSettings();
+  });
+  document.getElementById('interval-input').addEventListener('input', e => {
+    document.getElementById('interval-val').textContent = e.target.value;
+    if (state.settings) state.settings.intervalKm = parseInt(e.target.value);
+  });
+  document.getElementById('interval-input').addEventListener('change', async () => {
+    await saveSettings();
+  });
+  document.getElementById('departure-input').addEventListener('change', async e => {
+    if (state.settings) state.settings.departureTime = e.target.value;
+    if (e.target.value) await saveSettings();
+  });
+  document.getElementById('gpx-input').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (file) handleGpxUpload(file);
+    e.target.value = '';
+  });
+  document.getElementById('refresh-weather-btn').addEventListener('click', refreshWeather);
+  document.getElementById('share-position-btn').addEventListener('click', sharePosition);
+  document.getElementById('auto-track-btn').addEventListener('click', toggleAutoTrack);
+  document.getElementById('map-toggle-btn').addEventListener('click', toggleMapProvider);
+  document.getElementById('search-poi-btn').addEventListener('click', searchOverpassPois);
+
+  const settingsModal = document.getElementById('settings-modal');
+  document.getElementById('settings-btn').addEventListener('click', () => settingsModal.classList.add('visible'));
+  document.getElementById('settings-close-btn').addEventListener('click', () => settingsModal.classList.remove('visible'));
+  settingsModal.addEventListener('click', e => {
+    if (e.target === settingsModal) settingsModal.classList.remove('visible');
+  });
+  document.getElementById('copy-link-btn').addEventListener('click', async () => {
+    const publicUrl = `${window.location.origin}${window.location.pathname}`;
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      toast(t('linkCopied'), 'success');
+    } catch {
+      window.prompt('URL :', publicUrl);
+    }
+  });
+  const tokenWrap = document.getElementById('admin-token-wrap');
+  const tokenInput = document.getElementById('admin-token-input');
+  if (tokenWrap && tokenInput && state.requiresAdminToken) {
+    tokenWrap.style.display = 'block';
+    tokenInput.value = localStorage.getItem('adminToken') || '';
+    tokenInput.addEventListener('change', e => {
+      localStorage.setItem('adminToken', e.target.value.trim());
+    });
+  }
+  document.getElementById('lang-select').addEventListener('change', async e => {
+    const chosen = e.target.value;
+    state.settings = { ...(state.settings || { speed: 18, intervalKm: 50, departureTime: '' }), lang: chosen };
+    applyLanguage();
+    renderTrace();
+    renderWeather();
+    renderHistory();
+    renderPois(state.pois?.elements || []);
+    renderPosition();
+    updateStats();
+    try {
+      await writeBasket('settings', state.settings);
+      toast(t('savedToast'), 'success');
+    } catch (err) {
+      toast(`❌ Échec sauvegarde : ${err.message}`, 'error');
+    }
+  });
+}
+
+function updateMapToggleButton() {
+  const btn = document.getElementById('map-toggle-btn');
+  if (!btn) return;
+  if (!state.googleMapsKey) {
+    btn.style.display = 'none';
+    return;
+  }
+  btn.style.display = '';
+  btn.textContent = state.mapProvider === 'google' ? '🗺️ CyclOSM' : '🗺️ Google Maps';
+}
+
+async function toggleMapProvider() {
+  if (!state.googleMapsKey) return;
+  const next = state.mapProvider === 'google' ? 'cyclosm' : 'google';
+  state.mapProvider = next;
+  localStorage.setItem('mapProvider', next);
+  updateMapToggleButton();
+
+  state.tracePolylines.forEach(p => p.remove()); state.tracePolylines = [];
+  state.kmTickMarkers.forEach(m => m.remove()); state.kmTickMarkers = [];
+  state.timeMarkers.forEach(m => m.remove()); state.timeMarkers = [];
+  state.weatherMarkers.forEach(m => m.remove()); state.weatherMarkers = [];
+  state.historyMarkers.forEach(m => m.remove()); state.historyMarkers = [];
+  clearPois();
+  if (state.positionMarker) { state.positionMarker.remove(); state.positionMarker = null; }
+  if (state.startMarker) { state.startMarker.remove(); state.startMarker = null; }
+  if (state.endMarker) { state.endMarker.remove(); state.endMarker = null; }
+
+  await initMapEngine();
+  renderTrace();
+  renderWeather();
+  renderHistory();
+  renderPois(state.pois?.elements || []);
+  renderPosition();
+  if (state.position && (!state.trace || !state.trace.points)) {
+    mapSetView(state.position.lat, state.position.lon, 14);
+  }
+}
+
+function fillAdminUI() {
+  if (!IS_ADMIN) return;
+  if (state.settings) {
+    document.getElementById('speed-input').value = state.settings.speed || 18;
+    document.getElementById('speed-val').textContent = state.settings.speed || 18;
+    document.getElementById('interval-input').value = state.settings.intervalKm || 50;
+    document.getElementById('interval-val').textContent = state.settings.intervalKm || 50;
+  }
+  const savedDep = state.settings?.departureTime ? new Date(state.settings.departureTime) : null;
+  if (savedDep && !isNaN(savedDep.getTime())) {
+    document.getElementById('departure-input').value = toLocalDatetimeInput(savedDep);
+  } else {
+    const currentLocal = toLocalDatetimeInput(new Date());
+    document.getElementById('departure-input').value = currentLocal;
+    if (state.settings) state.settings.departureTime = currentLocal;
+  }
+  if (state.trace && state.trace.fileName) {
+    document.getElementById('gpx-name').textContent = state.trace.fileName;
+  }
+  document.getElementById('admin-status').textContent =
+    state.trace ? `${state.trace.points.length} points chargés` : 'Aucune trace';
+}
+
+// ============================================================
+// BOOT
+// ============================================================
+async function boot() {
+  await loadConfigKey();
+  const savedProvider = localStorage.getItem('mapProvider');
+  if (state.googleMapsKey) {
+    state.mapProvider = savedProvider === 'cyclosm' ? 'cyclosm' : 'google';
+  } else {
+    state.mapProvider = 'cyclosm';
+  }
+
+  try {
+    await initMapEngine();
+  } catch (e) {
+    document.getElementById('map').innerHTML = `<div style="padding:40px;text-align:center;color:#ef4444;font-family:sans-serif;">
+      <h2>⚠️ Impossible de charger la carte</h2>
+      <p>${e.message}</p></div>`;
+    return;
+  }
+
+  const [trace, weather, position, settings, history, pois] = await Promise.all([
+    readBasket('trace'),
+    readBasket('weather'),
+    readBasket('position'),
+    readBasket('settings'),
+    readBasket('history'),
+    readBasket('pois'),
+  ]);
+
+  state.trace = trace;
+  state.weather = weather;
+  state.position = position;
+  state.history = history || { points: [] };
+  state.pois = pois || { elements: [] };
+  state.settings = settings || { speed: 18, intervalKm: 50, departureTime: '' };
+
+  const poiFilter = document.getElementById('poi-filter');
+  if (poiFilter) {
+    poiFilter.addEventListener('change', applyPoiFilter);
+  }
+  const centerBtn = document.getElementById('center-pos-btn');
+  if (centerBtn) {
+    centerBtn.addEventListener('click', () => {
+      if (state.position && state.position.lat && state.position.lon) {
+        mapSetView(state.position.lat, state.position.lon, 14);
+      }
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.autoTrackTimer && !state.wakeLock) {
+      requestWakeLock();
+    }
+  });
+
+  setupAdminUI();
+  fillAdminUI();
+  applyLanguage();
+  updateMapToggleButton();
+  renderTrace();
+  renderWeather();
+  renderHistory();
+  renderPois(state.pois.elements);
+  renderPosition();
+  updateStats();
+
+  if (state.position && (!state.trace || !state.trace.points)) {
+    mapSetView(state.position.lat, state.position.lon, 14);
+  }
+
+  startPolling();
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+</script>
+</body>
+</html>
