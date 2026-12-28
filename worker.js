@@ -97,6 +97,14 @@ export default {
     }
 
     // Fichiers statiques (public/index.html)
-    return env.ASSETS.fetch(request);
+    const assetRes = await env.ASSETS.fetch(request);
+    if (url.searchParams.has('admin') && (url.pathname === '/' || url.pathname === '/index.html')) {
+      const contentType = assetRes.headers.get('Content-Type') || '';
+      if (contentType.includes('text/html')) {
+        const html = (await assetRes.text()).replace('href="/manifest.json"', 'href="/manifest-admin.json"');
+        return new Response(html, { status: assetRes.status, headers: assetRes.headers });
+      }
+    }
+    return assetRes;
   },
 };

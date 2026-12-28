@@ -1,0 +1,17 @@
+{
+  "name": "CycloWeather Live (Admin)",
+  "short_name": "CycloAdmin",
+  "description": "Mode organisateur CycloWeather Live",
+  "start_url": "/?admin=1",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
