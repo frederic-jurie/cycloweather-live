@@ -100,6 +100,16 @@ npx wrangler deploy
 
 ---
 
+## 💬 Feedback & Ideas / Suggestions & Contact
+
+### 🇬🇧 English
+Have an idea to improve **CycloWeather Live**, a feature request, or a bug to report? Feel free to reach out to the author or open an issue on [GitHub Issues](https://github.com/frederic-jurie/cycloweather-live/issues) — contributions and feedback are always welcome!
+
+### 🇫🇷 Français
+Une idée pour améliorer **CycloWeather Live**, une suggestion de fonctionnalité ou un bug à signaler ? N'hésitez pas à contacter l'auteur ou à ouvrir une issue sur [GitHub Issues](https://github.com/frederic-jurie/cycloweather-live/issues) — vos retours et propositions sont les bienvenus !
+
+---
+
 ## 📄 License
 
 MIT License — Copyright (c) 2026 F. Jurie. See [LICENSE](LICENSE).
