@@ -36,6 +36,16 @@ function jsonResponse(data, status = 200) {
   });
 }
 
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -46,6 +56,63 @@ export default {
         googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || '',
         requiresAdminToken: Boolean(env.ADMIN_TOKEN),
       });
+    }
+
+    // Endpoint léger pour l'app Android : POST /api/track { lat, lon, accuracy? }
+    if (url.pathname === '/api/track' && request.method === 'POST') {
+      if (env.ADMIN_TOKEN) {
+        const token = request.headers.get('X-Admin-Token') || '';
+        if (token !== env.ADMIN_TOKEN) {
+          return jsonResponse({ error: 'Non autorisé (ADMIN_TOKEN requis)' }, 401);
+        }
+      }
+      let payload;
+      try {
+        payload = await request.json();
+      } catch {
+        return jsonResponse({ error: 'JSON invalide' }, 400);
+      }
+      const lat = Number(payload?.lat);
+      const lon = Number(payload?.lon);
+      const accuracy = Number.isFinite(Number(payload?.accuracy)) ? Math.round(Number(payload.accuracy)) : 0;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        return jsonResponse({ error: 'lat/lon invalides' }, 400);
+      }
+
+      const nowIso = new Date().toISOString();
+      const positionData = { lat, lon, accuracy, timestamp: nowIso };
+      await env.CYCLOWEATHER_KV.put('position', JSON.stringify(positionData));
+
+      let km = null;
+      try {
+        const [traceRaw, historyRaw] = await Promise.all([
+          env.CYCLOWEATHER_KV.get('trace'),
+          env.CYCLOWEATHER_KV.get('history'),
+        ]);
+        if (traceRaw) {
+          const trace = JSON.parse(traceRaw);
+          if (Array.isArray(trace?.points) && trace.points.length > 0) {
+            let bestDist = Infinity;
+            let bestCum = 0;
+            for (const pt of trace.points) {
+              const d = haversineKm(lat, lon, pt.lat, pt.lon);
+              if (d < bestDist) {
+                bestDist = d;
+                bestCum = pt.cum;
+              }
+            }
+            km = Math.round(bestCum);
+          }
+        }
+        const history = historyRaw ? JSON.parse(historyRaw) : { points: [] };
+        const pts = Array.isArray(history?.points) ? history.points : [];
+        pts.push({ lat, lon, timestamp: nowIso, km });
+        await env.CYCLOWEATHER_KV.put('history', JSON.stringify({ points: pts }));
+      } catch (e) {
+        console.warn('Mise à jour history/km échouée:', e);
+      }
+
+      return jsonResponse({ ok: true, km, timestamp: nowIso });
     }
 
     // API KV : /api/basket/<name>

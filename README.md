@@ -130,7 +130,8 @@ At the end, Wrangler displays your live URL (e.g. `https://cycloweather.<your-su
 
 - `public/index.html` — Single-file vanilla HTML/CSS/JS front-end (Leaflet/CyclOSM, optional Google Maps, GPX parser, Open-Meteo, Overpass API, i18n).
 - `public/manifest.json` & `public/icon.svg` — PWA manifest & icon.
-- `worker.js` — Cloudflare Worker serving static assets, KV storage (`/api/basket/:name`), public config (`/api/config`), and IP/global rate-limiting.
+- `worker.js` — Cloudflare Worker serving static assets, KV storage (`/api/basket/:name`), public config (`/api/config`), background tracking (`/api/track`), and IP/global rate-limiting.
+- `android-tracker/` — Lightweight Android companion app (Kotlin) for low-power background GPS updates every 10–60 min, built automatically into an `.apk` via GitHub Actions (`.github/workflows/build-apk.yml`).
 - `wrangler.toml.example` — Cloudflare Workers configuration template.
 
 ---
