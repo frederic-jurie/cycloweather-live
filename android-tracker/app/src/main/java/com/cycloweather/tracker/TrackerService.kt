@@ -154,7 +154,7 @@ class TrackerService : Service() {
 
         val pm = getSystemService(PowerManager::class.java)
         val wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CycloTracker::LocLock")
-        wakeLock.acquire(20_000L)
+        wakeLock.acquire(25_000L)
 
         val lm = getSystemService(LocationManager::class.java)
         val cancelSignal = CancellationSignal()
@@ -184,22 +184,30 @@ class TrackerService : Service() {
                 val fallback = getBestLastKnown(lm)
                 handleLocation(fallback)
             }
-        }, 12_000L)
+        }, 15_000L)
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val req = LocationRequest.Builder(0)
-                    .setQuality(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                    .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                    .setDurationMillis(15_000L)
                     .setMaxUpdates(1)
                     .build()
-                lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, req, cancelSignal, executor) { loc ->
+                val provider = if (hasFine && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) {
+                    LocationManager.FUSED_PROVIDER
+                } else if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    LocationManager.GPS_PROVIDER
+                } else {
+                    LocationManager.NETWORK_PROVIDER
+                }
+                lm.getCurrentLocation(provider, req, cancelSignal, executor) { loc ->
                     handleLocation(loc ?: getBestLastKnown(lm))
                 }
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val provider = if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                    LocationManager.NETWORK_PROVIDER
-                } else {
+                val provider = if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                     LocationManager.GPS_PROVIDER
+                } else {
+                    LocationManager.NETWORK_PROVIDER
                 }
                 lm.getCurrentLocation(provider, cancelSignal, executor) { loc ->
                     handleLocation(loc ?: getBestLastKnown(lm))
@@ -216,16 +224,20 @@ class TrackerService : Service() {
 
     @Suppress("MissingPermission")
     private fun getBestLastKnown(lm: LocationManager): Location? {
-        val providers = listOf(
-            LocationManager.NETWORK_PROVIDER,
+        val maxAgeMs = 10 * 60_000L
+        val now = System.currentTimeMillis()
+        val providers = listOfNotNull(
             LocationManager.GPS_PROVIDER,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else null,
+            LocationManager.NETWORK_PROVIDER,
             LocationManager.PASSIVE_PROVIDER
         )
         var best: Location? = null
         for (p in providers) {
             try {
-                val l = lm.getLastKnownLocation(p)
-                if (l != null && (best == null || l.time > best.time)) {
+                val l = lm.getLastKnownLocation(p) ?: continue
+                if (now - l.time > maxAgeMs) continue
+                if (best == null || l.accuracy < best.accuracy) {
                     best = l
                 }
             } catch (_: Exception) {}

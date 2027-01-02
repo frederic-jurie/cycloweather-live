@@ -89,23 +89,39 @@ export default {
           env.CYCLOWEATHER_KV.get('trace'),
           env.CYCLOWEATHER_KV.get('history'),
         ]);
+        const history = historyRaw ? JSON.parse(historyRaw) : { points: [] };
+        const pts = Array.isArray(history?.points) ? history.points : [];
+        let prevKm = null;
+        for (let i = pts.length - 1; i >= 0; i--) {
+          if (typeof pts[i]?.km === 'number' && Number.isFinite(pts[i].km)) {
+            prevKm = pts[i].km;
+            break;
+          }
+        }
         if (traceRaw) {
           const trace = JSON.parse(traceRaw);
           if (Array.isArray(trace?.points) && trace.points.length > 0) {
-            let bestDist = Infinity;
-            let bestCum = 0;
+            let bestGlobalDist = Infinity;
+            let bestGlobalCum = 0;
+            let bestForwardDist = Infinity;
+            let bestForwardCum = null;
             for (const pt of trace.points) {
               const d = haversineKm(lat, lon, pt.lat, pt.lon);
-              if (d < bestDist) {
-                bestDist = d;
-                bestCum = pt.cum;
+              if (d < bestGlobalDist) {
+                bestGlobalDist = d;
+                bestGlobalCum = pt.cum;
+              }
+              if (prevKm !== null && pt.cum >= prevKm - 3 && d < bestForwardDist) {
+                bestForwardDist = d;
+                bestForwardCum = pt.cum;
               }
             }
-            km = Math.round(bestCum);
+            const chosenCum = (bestForwardCum !== null && bestForwardDist <= bestGlobalDist + 2.0)
+              ? bestForwardCum
+              : bestGlobalCum;
+            km = Math.round(chosenCum);
           }
         }
-        const history = historyRaw ? JSON.parse(historyRaw) : { points: [] };
-        const pts = Array.isArray(history?.points) ? history.points : [];
         pts.push({ lat, lon, timestamp: nowIso, km });
         await env.CYCLOWEATHER_KV.put('history', JSON.stringify({ points: pts }));
       } catch (e) {
@@ -124,10 +140,21 @@ export default {
 
       if (request.method === 'GET') {
         const value = await env.CYCLOWEATHER_KV.get(name);
-        if (!value) return jsonResponse(null, 200);
+        if (!value) {
+          return new Response('null', {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store, no-cache, must-revalidate',
+            },
+          });
+        }
         return new Response(value, {
           status: 200,
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
+          },
         });
       }
 
